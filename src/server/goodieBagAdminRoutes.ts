@@ -270,7 +270,8 @@ goodieBagAdminRouter.get('/history',async(_req,res)=>{
       CASE WHEN g.issued_by='admin_manual_offline' THEN 'manual' ELSE 'kiosk' END AS "recordSource",
       'participant' AS "recordType",
       CASE WHEN $1::boolean THEN notes.note ELSE NULL END AS note,
-      p.nickname
+      p.nickname,
+      CASE WHEN $1::boolean THEN notes.contact_email ELSE NULL END AS "contactEmail"
     FROM goodie_bag_redemptions g
     JOIN participants p ON p.id=g.participant_id
     LEFT JOIN goodie_bag_manual_notes notes ON notes.redemption_id=g.id
@@ -280,7 +281,8 @@ goodieBagAdminRouter.get('/history',async(_req,res)=>{
       CASE WHEN $1::boolean THEN o.mobile_number ELSE NULL END,
       'manual','offline',
       CASE WHEN $1::boolean THEN o.note ELSE NULL END,
-      o.nickname
+      o.nickname,
+      CASE WHEN $1::boolean THEN o.contact_email ELSE NULL END
     FROM goodie_bag_offline_handovers o
   ) entries ORDER BY "redeemedAt" DESC LIMIT 100`,[superAdmin]);
   return res.json(rows);
