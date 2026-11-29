@@ -16,6 +16,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
+import {LuckyDipPhoneCorrection} from '../../components/admin/LuckyDipPhoneCorrection';
 import {
   subscribeToLatestDraws,
   fetchOlderDraws,
@@ -345,6 +346,7 @@ export const AdminHistory: React.FC = () => {
         </button>
       }
     >
+      {import.meta.env.VITE_DATA_BACKEND === 'postgres'&&<LuckyDipPhoneCorrection/>}
       {/* Tabs */}
       <div className="flex flex-wrap items-center gap-2 mb-4 border-b border-[#E7DCEF] pb-2">
         <button
