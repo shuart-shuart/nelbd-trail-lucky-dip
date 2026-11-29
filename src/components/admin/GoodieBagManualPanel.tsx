@@ -54,14 +54,14 @@ export function GoodieBagManualPanel({onChanged}:{onChanged:()=>Promise<void>}){
  // Staff can paste four tab-separated columns from Excel/Sheets, or comma-separated lines.
  // Require ISO date/time in Singapore time to avoid ambiguous US/SG date parsing.
  const bulkRows=()=>{
-  const lines=bulkText.trim().split(/\\r?\\n/).filter(Boolean);
+  const lines=bulkText.trim().split(/\r?\n/).filter(Boolean);
   const parsed=lines.map((line,i)=>{
-   const cells=line.includes('\\t')?line.split('\\t'):line.split(',');
+   const cells=line.includes('\t')?line.split('\t'):line.split(',');
    if(cells.length!==4)throw Error('Row '+(i+1)+': expected Name, Phone, Date, Email (leave email blank if unknown)');
    const [name,phone,date,email]=cells.map(v=>v.trim().replace(/^"|"$/g,''));
    if(i===0&&name.toLowerCase()==='name')return null;
    // YYYY-MM-DD HH:mm Singapore time, without allowing timezone ambiguity.
-   if(!/^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}$/.test(date))throw Error('Row '+(i+1)+': date must be YYYY-MM-DD HH:mm');
+   if(!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}$/.test(date))throw Error('Row '+(i+1)+': date must be YYYY-MM-DD HH:mm');
    return {name,phone,date:date.replace(' ','T')+':00+08:00',email};
   }).filter((x):x is {name:string;phone:string;date:string;email:string}=>x!==null);
   if(!parsed.length||parsed.length>100)throw Error('Enter between 1 and 100 records');
