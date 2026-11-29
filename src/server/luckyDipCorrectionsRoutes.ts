@@ -13,14 +13,22 @@ luckyDipCorrectionsRouter.use((_req,res,next)=>{
  if(res.locals.admin?.role!=='super_admin')return res.status(403).json({error:'Super-admin required'});
  next();
 });
+// Search by a verified ticket OR an exact Singapore handphone number.
+// Super-admin authentication is required by router middleware above.
 luckyDipCorrectionsRouter.post('/lookup',async(req,res)=>{
  const ticket=typeof req.body?.ticketNumber==='string'?req.body.ticketNumber.trim().toUpperCase():'';
- if(!/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket))return res.status(400).json({error:'Enter a valid Lucky Dip ticket number'});
+ const hasPhone=typeof req.body?.mobileNumber==='string'&&req.body.mobileNumber.trim().length>0;
+ const phone=hasPhone?normalize(req.body.mobileNumber):null;
+ if(hasPhone&&!phone)return res.status(400).json({error:'Enter a valid Singapore mobile number'});
+ if(!hasPhone&&!/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket))
+  return res.status(400).json({error:'Enter a Lucky Dip ticket number or Singapore handphone number'});
  try{
   const {rows}=await getPool().query(`SELECT p.id AS "participantId",p.nickname,p.mobile_number AS "mobileNumber",
     d.ticket_number AS "ticketNumber",d.site,d.prize_name AS "prizeName"
-    FROM draws d JOIN participants p ON p.id=d.participant_id WHERE d.ticket_number=$1`,[ticket]);
-  if(!rows.length)return res.status(404).json({error:'No Lucky Dip participant found for this ticket'});
+    FROM participants p JOIN draws d ON d.participant_id=p.id
+    WHERE ${hasPhone?'p.mobile_number=$1':'d.ticket_number=$1'}
+    ORDER BY d.drawn_at DESC LIMIT 1`,[hasPhone?phone:ticket]);
+  if(!rows.length)return res.status(404).json({error:hasPhone?'No Lucky Dip participant found for this handphone number':'No Lucky Dip participant found for this ticket'});
   return res.json(rows[0]);
  }catch{return res.status(503).json({error:'Participant lookup unavailable'});}
 });
