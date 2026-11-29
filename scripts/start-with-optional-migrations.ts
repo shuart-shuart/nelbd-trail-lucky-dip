@@ -50,6 +50,10 @@ async function main() {
     console.log('Explicit Goodie Bag offline handover migration requested.');
     await run(['scripts/apply-goodie-bag-offline-migration.ts']);
   }
+  if (process.env.APPLY_NELBD_GOODIE_BAG_BULK_MIGRATION === 'YES') {
+    console.log('Explicit Goodie Bag bulk and Lucky Dip corrections migration requested.');
+    await run(['scripts/apply-goodie-bag-bulk-migration.ts']);
+  }
   if (process.env.CONFIRM_NELBD_ADMIN_BOOTSTRAP === 'YES') {
     console.log('One-time PostgreSQL administrator bootstrap requested.');
     await run(['scripts/bootstrap-postgres-admin.ts']);
