@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-type Entry={id:string;site:'PDD'|'PS';scenario:string;redeemedAt:string;issuedBy:string;recordSource:'manual'|'kiosk';recordType:'offline'|'participant';mobileNumber:string|null;phoneLast4:string;nickname:string;note:string|null};
+type Entry={id:string;site:'PDD'|'PS';scenario:string;redeemedAt:string;issuedBy:string;recordSource:'manual'|'kiosk';recordType:'offline'|'participant';mobileNumber:string|null;phoneLast4:string;nickname:string;note:string|null;contactEmail:string|null};
 type Audit={id:number;oldMobile:string;newMobile:string;changedBy:string;reason:string;changedAt:string};
 async function call<T>(path:string,body?:unknown){
  const response=await fetch('/api/admin/goodie-bag'+path,{
@@ -124,8 +124,8 @@ export function GoodieBagManualPanel({onChanged}:{onChanged:()=>Promise<void>}){
    </div>}
   </details>
   <details className="border rounded-xl p-3"><summary className="cursor-pointer font-bold">View / correct phone numbers ({entries.length} latest handovers)</summary>
-   <div className="overflow-auto max-h-80 mt-3"><table className="text-sm w-full text-left"><thead><tr><th className="p-2">When</th><th className="p-2">Hub</th><th className="p-2">Phone</th><th className="p-2">Source</th><th className="p-2">Action</th></tr></thead><tbody>
-    {entries.map(row=><tr className="border-t" key={row.id}><td className="p-2 whitespace-nowrap">{pretty(row.redeemedAt)}</td><td className="p-2">{row.site}</td><td className="p-2 whitespace-nowrap">{row.mobileNumber||'••••'+row.phoneLast4}</td><td className="p-2">{row.recordSource}</td><td className="p-2"><button type="button" className="underline" onClick={()=>{setEditing(row);setNewPhone('');setReason('');setError('');}}>Correct phone</button></td></tr>)}
+   <div className="overflow-auto max-h-80 mt-3"><table className="text-sm w-full text-left"><thead><tr><th className="p-2">When</th><th className="p-2">Hub</th><th className="p-2">Phone</th><th className="p-2">Email</th><th className="p-2">Source</th><th className="p-2">Action</th></tr></thead><tbody>
+    {entries.map(row=><tr className="border-t" key={row.id}><td className="p-2 whitespace-nowrap">{pretty(row.redeemedAt)}</td><td className="p-2">{row.site}</td><td className="p-2 whitespace-nowrap">{row.mobileNumber||'••••'+row.phoneLast4}</td><td className="p-2">{row.contactEmail||'—'}</td><td className="p-2">{row.recordSource}</td><td className="p-2"><button type="button" className="underline" onClick={()=>{setEditing(row);setNewPhone('');setReason('');setError('');}}>Correct phone</button></td></tr>)}
    </tbody></table></div>
   </details>
   {editing&&<form onSubmit={e=>void correct(e)} className="rounded-xl border-2 border-[#270342] p-4 space-y-2">
