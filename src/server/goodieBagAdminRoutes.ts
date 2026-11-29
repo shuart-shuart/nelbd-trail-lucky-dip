@@ -80,11 +80,149 @@ goodieBagAdminRouter.post('/transfer',async(req,res)=>{
   return res.status(why==='NOT_READY'?503:409).json({error:why==='STOCK_CHANGED'?'Stock changed; refresh and retry':why==='NO_STOCK'?'Not enough Goodie Bags at source':'Transfer failed'});
  }
 });
+
+const mobile=(value:unknown):string|null=>{
+ if(typeof value!=='string'||value.length>32)return null;
+ const compact=value.replace(/[\\s()-]/g,'');
+ const number=compact.startsWith('+65')?compact:compact.startsWith('65')&&compact.length===10?'+'+compact:'+65'+compact;
+ return /^\\+65[89][0-9]{7}$/.test(number)?number:null;
+};
+const isSuper=(res:any)=>res.locals.admin?.role==='super_admin';
+const siteValid=(s:unknown)=>s==='PDD'||s==='PS';
+
+// Each offline handover consumes exactly one physical Goodie Bag.
+// If the phone belongs to an existing claimed Lucky Dip, use the ORIGINAL
+// redemption table so the kiosk immediately recognises it as already redeemed.
+goodieBagAdminRouter.post('/manual-handover',async(req,res)=>{
+ if(!isSuper(res))return res.status(403).json({error:'Super-admin access required'});
+ const {site,scenario,confirmed,handoverAt}=req.body||{};
+ const phone=mobile(req.body?.mobileNumber);
+ const nickname=typeof req.body?.nickname==='string'?req.body.nickname.trim():'';
+ const note=typeof req.body?.note==='string'?req.body.note.trim():'';
+ const date=typeof handoverAt==='string'?new Date(handoverAt):new Date(NaN);
+ if(!siteValid(site)||!['17_fresh','17_returning'].includes(scenario)||!phone||
+    nickname.length>64||!note||note.length>500||confirmed!==true||
+    !Number.isFinite(date.getTime())||date.getTime()>Date.now()+60_000||
+    date.getTime()<Date.now()-180*86400_000)
+  return res.status(400).json({error:'Enter a valid hub, Singapore phone, handover date, path and reason'});
+ try{
+  const result=await withTransaction(async client=>{
+   await client.query('SELECT pg_advisory_xact_lock($1)',[7102027]);
+   const participant=await client.query('SELECT id,nickname FROM participants WHERE mobile_number=$1 FOR UPDATE',[phone]);
+   if((await client.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1',[phone])).rowCount)
+    throw Error('ALREADY_RECORDED');
+   let drawId:string|null=null,participantId:string|null=null;
+   if(participant.rowCount){
+    participantId=participant.rows[0].id;
+    const draw=await client.query('SELECT id,status FROM draws WHERE participant_id=$1',[participantId]);
+    if((await client.query('SELECT 1 FROM goodie_bag_redemptions WHERE participant_id=$1',[participantId])).rowCount ||
+       (await client.query('SELECT 1 FROM ezlink_redemptions WHERE participant_id=$1',[participantId])).rowCount)
+      throw Error('ALREADY_RECORDED');
+    if(!draw.rowCount||draw.rows[0].status!=='claimed')throw Error('DRAW_NOT_CLAIMED');
+    drawId=draw.rows[0].id;
+   }
+   const stock=await client.query(`UPDATE goodie_bag_inventory
+     SET redeemed_quantity=redeemed_quantity+1,updated_at=now()
+     WHERE site=$1 AND redeemed_quantity<total_quantity RETURNING total_quantity-redeemed_quantity AS remaining`,[site]);
+   if(!stock.rowCount)throw Error('OUT_OF_STOCK');
+   let id:string,recordType:'participant'|'offline';
+   if(participantId&&drawId){
+    const rec=await client.query(`INSERT INTO goodie_bag_redemptions
+      (participant_id,draw_id,site,scenario,issued_by,redeemed_at)
+      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [participantId,drawId,site,scenario,'admin_manual_offline',date]);
+    id=rec.rows[0].id;recordType='participant';
+    await client.query(`INSERT INTO goodie_bag_manual_notes(redemption_id,handover_at,recorded_by,note)
+      VALUES($1,$2,$3,$4)`,[id,date,res.locals.admin.email,note]);
+   }else{
+    const rec=await client.query(`INSERT INTO goodie_bag_offline_handovers
+      (site,mobile_number,nickname,scenario,handover_at,recorded_by,note)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [site,phone,nickname,scenario,date,res.locals.admin.email,note]);
+    id=rec.rows[0].id;recordType='offline';
+   }
+   return {recorded:true,id,recordType,remaining:Number(stock.rows[0].remaining)};
+  });
+  return res.json(result);
+ }catch(e){
+  const why=e instanceof Error?e.message:'';
+  if(why==='ALREADY_RECORDED'||why==='23505')return res.status(409).json({error:'This phone already has a recorded Goodie Bag or 17-stamp reward'});
+  if(why==='DRAW_NOT_CLAIMED')return res.status(409).json({error:'This phone has an unfinished Lucky Dip; review its draw before entering the handover'});
+  if(why==='OUT_OF_STOCK')return res.status(409).json({error:'No Goodie Bags remain at this hub'});
+  return res.status(503).json({error:'Manual handover could not be saved. Check history before retrying'});
+ }
+});
 goodieBagAdminRouter.get('/history',async(_req,res)=>{
  try{
-  const {rows}=await getPool().query(`SELECT g.id,g.site,g.scenario,g.redeemed_at AS "redeemedAt",g.issued_by AS "issuedBy",
-   right(p.mobile_number,4) AS "phoneLast4" FROM goodie_bag_redemptions g
-   JOIN participants p ON p.id=g.participant_id ORDER BY g.redeemed_at DESC LIMIT 100`);
+  const superAdmin=isSuper(res);
+  const {rows}=await getPool().query(`SELECT * FROM (
+    SELECT g.id,g.site,g.scenario,g.redeemed_at AS "redeemedAt",g.issued_by AS "issuedBy",
+      right(p.mobile_number,4) AS "phoneLast4",
+      CASE WHEN $1::boolean THEN p.mobile_number ELSE NULL END AS "mobileNumber",
+      CASE WHEN g.issued_by='admin_manual_offline' THEN 'manual' ELSE 'kiosk' END AS "recordSource",
+      'participant' AS "recordType",
+      CASE WHEN $1::boolean THEN notes.note ELSE NULL END AS note,
+      p.nickname
+    FROM goodie_bag_redemptions g
+    JOIN participants p ON p.id=g.participant_id
+    LEFT JOIN goodie_bag_manual_notes notes ON notes.redemption_id=g.id
+    UNION ALL
+    SELECT o.id,o.site,o.scenario,o.handover_at,o.recorded_by,
+      right(o.mobile_number,4),
+      CASE WHEN $1::boolean THEN o.mobile_number ELSE NULL END,
+      'manual','offline',
+      CASE WHEN $1::boolean THEN o.note ELSE NULL END,
+      o.nickname
+    FROM goodie_bag_offline_handovers o
+  ) entries ORDER BY "redeemedAt" DESC LIMIT 100`,[superAdmin]);
   return res.json(rows);
  }catch{return res.status(503).json({error:'Goodie Bag history unavailable'});}
+});
+// Correct the participant's source phone (or an offline-only phone) without
+// touching the draw, stock, issued vouchers, or redemption timestamp.
+goodieBagAdminRouter.post('/correct-phone',async(req,res)=>{
+ if(!isSuper(res))return res.status(403).json({error:'Super-admin access required'});
+ const {recordType,recordId,confirmed}=req.body||{};
+ const oldPhone=mobile(req.body?.oldMobile),newPhone=mobile(req.body?.newMobile);
+ const reason=typeof req.body?.reason==='string'?req.body.reason.trim():'';
+ if(!['participant','offline'].includes(recordType)||typeof recordId!=='string'||
+    !/^[0-9a-f-]{36}$/i.test(recordId)||!oldPhone||!newPhone||oldPhone===newPhone||
+    !reason||reason.length>500||confirmed!==true)
+  return res.status(400).json({error:'Provide an existing record, current phone, different valid new phone and reason'});
+ try{
+  const result=await withTransaction(async client=>{
+   await client.query('SELECT pg_advisory_xact_lock($1)',[7102027]);
+   const exists=await client.query('SELECT 1 FROM participants WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 LIMIT 1',[newPhone]);
+   if(exists.rowCount)throw Error('PHONE_IN_USE');
+   const current=recordType==='offline'?
+    await client.query('SELECT id,mobile_number FROM goodie_bag_offline_handovers WHERE id=$1 FOR UPDATE',[recordId]):
+    await client.query(`SELECT p.id,p.mobile_number FROM participants p
+      JOIN goodie_bag_redemptions g ON g.participant_id=p.id WHERE g.id=$1 FOR UPDATE OF p`,[recordId]);
+   if(!current.rowCount)throw Error('NOT_FOUND');
+   if(current.rows[0].mobile_number!==oldPhone)throw Error('PHONE_CHANGED');
+   if(recordType==='offline')
+    await client.query('UPDATE goodie_bag_offline_handovers SET mobile_number=$2 WHERE id=$1',[current.rows[0].id,newPhone]);
+   else await client.query('UPDATE participants SET mobile_number=$2 WHERE id=$1',[current.rows[0].id,newPhone]);
+   await client.query(`INSERT INTO goodie_bag_phone_change_audit
+     (record_type,record_id,old_mobile,new_mobile,changed_by,reason)
+     VALUES($1,$2,$3,$4,$5,$6)`,[recordType,recordId,oldPhone,newPhone,res.locals.admin.email,reason]);
+   return {updated:true};
+  });
+  return res.json(result);
+ }catch(e){
+  const why=e instanceof Error?e.message:'';
+  return res.status(why==='PHONE_IN_USE'||why==='PHONE_CHANGED'?409:why==='NOT_FOUND'?404:503)
+   .json({error:why==='PHONE_IN_USE'?'New phone is already registered or redeemed':
+     why==='PHONE_CHANGED'?'Current phone differs from the saved record. Refresh before editing':
+     why==='NOT_FOUND'?'Redemption record not found':'Unable to correct phone. No stock was changed'});
+ }
+});
+goodieBagAdminRouter.get('/phone-audit',async(_req,res)=>{
+ if(!isSuper(res))return res.status(403).json({error:'Super-admin access required'});
+ try{
+  const {rows}=await getPool().query(`SELECT id,record_type AS "recordType",old_mobile AS "oldMobile",
+   new_mobile AS "newMobile",changed_by AS "changedBy",reason,changed_at AS "changedAt"
+   FROM goodie_bag_phone_change_audit ORDER BY changed_at DESC LIMIT 100`);
+  return res.json(rows);
+ }catch{return res.status(503).json({error:'Phone correction audit unavailable'});}
 });
