@@ -83,9 +83,9 @@ goodieBagAdminRouter.post('/transfer',async(req,res)=>{
 
 const mobile=(value:unknown):string|null=>{
  if(typeof value!=='string'||value.length>32)return null;
- const compact=value.replace(/[\\s()-]/g,'');
+ const compact=value.replace(/[\s()-]/g,'');
  const number=compact.startsWith('+65')?compact:compact.startsWith('65')&&compact.length===10?'+'+compact:'+65'+compact;
- return /^\\+65[89][0-9]{7}$/.test(number)?number:null;
+ return /^\+65[89][0-9]{7}$/.test(number)?number:null;
 };
 const isSuper=(res:any)=>res.locals.admin?.role==='super_admin';
 const siteValid=(s:unknown)=>s==='PDD'||s==='PS';
@@ -150,6 +150,114 @@ goodieBagAdminRouter.post('/manual-handover',async(req,res)=>{
   if(why==='DRAW_NOT_CLAIMED')return res.status(409).json({error:'This phone has an unfinished Lucky Dip; review its draw before entering the handover'});
   if(why==='OUT_OF_STOCK')return res.status(409).json({error:'No Goodie Bags remain at this hub'});
   return res.status(503).json({error:'Manual handover could not be saved. Check history before retrying'});
+ }
+});
+// Preview does no writes. Commit is all-or-nothing to prevent partial stock
+// deductions on invalid or duplicated rows.
+type BulkRow={name:string;phone:string;email:string|null;handoverAt:Date};
+const parsedBulk=(body:any)=>{
+ const rows=body?.rows;
+ if(!Array.isArray(rows)||rows.length<1||rows.length>100)throw Error('Provide 1–100 rows');
+ const parsed:BulkRow[]=[];
+ const seen=new Set<string>();
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i];
+  const name=typeof r?.name==='string'?r.name.trim():'';
+  const phone=mobile(r?.phone);
+  const email=typeof r?.email==='string'&&r.email.trim()?r.email.trim().toLowerCase():null;
+  const when=typeof r?.date==='string'?new Date(r.date):new Date(NaN);
+  if(!name||name.length>64||!phone||email&&(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||
+   !Number.isFinite(when.getTime())||when.getTime()>Date.now()+60_000||
+   when.getTime()<Date.now()-180*86400_000)throw Error('Invalid name, phone, email or date on row '+(i+1));
+  if(seen.has(phone))throw Error('Duplicate phone in upload at row '+(i+1));
+  seen.add(phone);parsed.push({name,phone,email,handoverAt:when});
+ }
+ return parsed;
+};
+goodieBagAdminRouter.post('/bulk-preview',async(req,res)=>{
+ if(!isSuper(res))return res.status(403).json({error:'Super-admin access required'});
+ let rows:BulkRow[];
+ try{rows=parsedBulk(req.body);}catch(e){return res.status(400).json({error:e instanceof Error?e.message:'Invalid rows'});}
+ try{
+  const site=req.body?.site;
+  if(!siteValid(site)||!['17_fresh','17_returning'].includes(req.body?.scenario))
+   return res.status(400).json({error:'Choose PDD/PS and a redemption path'});
+  const phones=rows.map(r=>r.phone);
+  const existing=await getPool().query(`SELECT p.mobile_number, p.nickname,d.status,
+    (g.id IS NOT NULL OR e.id IS NOT NULL) AS already_redeemed
+    FROM participants p LEFT JOIN draws d ON d.participant_id=p.id
+    LEFT JOIN goodie_bag_redemptions g ON g.participant_id=p.id
+    LEFT JOIN ezlink_redemptions e ON e.participant_id=p.id
+    WHERE p.mobile_number=ANY($1::text[])`,[phones]);
+  const offline=await getPool().query('SELECT mobile_number FROM goodie_bag_offline_handovers WHERE mobile_number=ANY($1::text[])',[phones]);
+  const known=new Map(existing.rows.map(r=>[r.mobile_number,r]));
+  const logged=new Set(offline.rows.map(r=>r.mobile_number));
+  const results=rows.map((r,i)=>{
+   const old=known.get(r.phone) as any;
+   const problem=logged.has(r.phone)||old?.already_redeemed?'Already redeemed':
+    old&&old.status!=='claimed'?'Lucky Dip not claimed':
+    old&&old.nickname&&old.nickname.trim().toLowerCase()!==r.name.toLowerCase()?'Name differs from existing Lucky Dip':
+    null;
+   return {row:i+1,name:r.name,phone:r.phone,email:r.email,date:r.handoverAt.toISOString(),
+    match:old?'Existing Lucky Dip':'Offline only',issue:problem};
+  });
+  const stock=await getPool().query('SELECT total_quantity-redeemed_quantity AS remaining FROM goodie_bag_inventory WHERE site=$1',[site]);
+  return res.json({rows:results,remaining:Number(stock.rows[0]?.remaining||0),canCommit:results.every(r=>!r.issue)&&Number(stock.rows[0]?.remaining||0)>=rows.length});
+ }catch{return res.status(503).json({error:'Unable to preview handovers'});}
+});
+goodieBagAdminRouter.post('/bulk-commit',async(req,res)=>{
+ if(!isSuper(res))return res.status(403).json({error:'Super-admin access required'});
+ if(req.body?.confirmed!==true)return res.status(400).json({error:'Explicit confirmation required'});
+ const {site,scenario}=req.body||{};
+ const note=typeof req.body?.note==='string'?req.body.note.trim():'';
+ if(!siteValid(site)||!['17_fresh','17_returning'].includes(scenario)||!note||note.length>500)
+  return res.status(400).json({error:'Choose hub, redemption path and a reason'});
+ let rows:BulkRow[];
+ try{rows=parsedBulk(req.body);}catch(e){return res.status(400).json({error:e instanceof Error?e.message:'Invalid rows'});}
+ try{
+  const output=await withTransaction(async c=>{
+   await c.query('SELECT pg_advisory_xact_lock($1)',[7102027]);
+   const stock=await c.query(`UPDATE goodie_bag_inventory
+     SET redeemed_quantity=redeemed_quantity+$2,updated_at=now()
+     WHERE site=$1 AND total_quantity-redeemed_quantity >=$2
+     RETURNING total_quantity-redeemed_quantity AS remaining`,[site,rows.length]);
+   if(!stock.rowCount)throw Error('OUT_OF_STOCK');
+   for(let i=0;i<rows.length;i++){
+    const r=rows[i];
+    const old=await c.query('SELECT id,nickname FROM participants WHERE mobile_number=$1 FOR UPDATE',[r.phone]);
+    const offline=await c.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1',[r.phone]);
+    if(offline.rowCount)throw Error('Row '+(i+1)+': already logged');
+    if(old.rowCount){
+     const person=old.rows[0];
+     if(person.nickname&&person.nickname.trim().toLowerCase()!==r.name.toLowerCase())
+      throw Error('Row '+(i+1)+': name conflicts with existing participant');
+     const draw=await c.query('SELECT id,status FROM draws WHERE participant_id=$1',[person.id]);
+     if(!draw.rowCount||draw.rows[0].status!=='claimed')throw Error('Row '+(i+1)+': Lucky Dip not claimed');
+     const claimed=await c.query(`SELECT 1 FROM goodie_bag_redemptions WHERE participant_id=$1
+       UNION ALL SELECT 1 FROM ezlink_redemptions WHERE participant_id=$1 LIMIT 1`,[person.id]);
+     if(claimed.rowCount)throw Error('Row '+(i+1)+': already redeemed');
+     const inserted=await c.query(`INSERT INTO goodie_bag_redemptions
+       (participant_id,draw_id,site,scenario,issued_by,redeemed_at)
+       VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+       [person.id,draw.rows[0].id,site,scenario,'admin_bulk_offline',r.handoverAt]);
+     await c.query(`INSERT INTO goodie_bag_manual_notes
+       (redemption_id,handover_at,recorded_by,note,contact_email)
+       VALUES($1,$2,$3,$4,$5)`,[inserted.rows[0].id,r.handoverAt,res.locals.admin.email,note,r.email]);
+    }else{
+     await c.query(`INSERT INTO goodie_bag_offline_handovers
+       (site,mobile_number,nickname,scenario,handover_at,recorded_by,note,contact_email)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+       [site,r.phone,r.name,scenario,r.handoverAt,res.locals.admin.email,note,r.email]);
+    }
+   }
+   return {recorded:rows.length,remaining:Number(stock.rows[0].remaining)};
+  });
+  return res.json(output);
+ }catch(e){
+  const message=e instanceof Error?e.message:'';
+  if(message==='OUT_OF_STOCK')return res.status(409).json({error:'Insufficient stock. No entries recorded'});
+  if(message.startsWith('Row '))return res.status(409).json({error:message+'. No entries recorded; refresh the preview'});
+  return res.status(503).json({error:'Batch not saved. Verify stock and records before retrying'});
  }
 });
 goodieBagAdminRouter.get('/history',async(_req,res)=>{
