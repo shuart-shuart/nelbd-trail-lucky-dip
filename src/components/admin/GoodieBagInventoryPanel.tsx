@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {GoodieBagManualPanel} from './GoodieBagManualPanel';
 type Site='PDD'|'PS';
 type Balance={total:number;redeemed:number;remaining:number};
 type Inventory=Record<Site,Balance>;
@@ -72,6 +73,7 @@ export function GoodieBagInventoryPanel(){
     </table>{!handovers.length&&<p className="text-sm text-[#756782] p-2">No confirmed handovers are recorded yet.</p>}</div>
   </details>
   {superAdmin&&<>
+   <GoodieBagManualPanel onChanged={refresh}/>
    <details className="border-t pt-3 space-y-2">
     <summary className="cursor-pointer font-bold py-2">Adjust Goodie Bag stock</summary>
     <p className="text-xs text-[#756782] mb-2">Update verified physical quantities at one hub. Every change requires a reason and is audited.</p>
