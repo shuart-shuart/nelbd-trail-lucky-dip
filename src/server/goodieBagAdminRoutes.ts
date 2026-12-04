@@ -109,7 +109,7 @@ goodieBagAdminRouter.post('/manual-handover',async(req,res)=>{
   const result=await withTransaction(async client=>{
    await client.query('SELECT pg_advisory_xact_lock($1)',[7102027]);
    const participant=await client.query('SELECT id,nickname FROM participants WHERE mobile_number=$1 FOR UPDATE',[phone]);
-   if((await client.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1',[phone])).rowCount)
+   if((await client.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_merch_consolations WHERE mobile_number=$1',[phone])).rowCount)
     throw Error('ALREADY_RECORDED');
    let drawId:string|null=null,participantId:string|null=null;
    if(participant.rowCount){
@@ -189,7 +189,7 @@ goodieBagAdminRouter.post('/bulk-preview',async(req,res)=>{
     LEFT JOIN goodie_bag_redemptions g ON g.participant_id=p.id
     LEFT JOIN ezlink_redemptions e ON e.participant_id=p.id
     WHERE p.mobile_number=ANY($1::text[])`,[phones]);
-  const offline=await getPool().query('SELECT mobile_number FROM goodie_bag_offline_handovers WHERE mobile_number=ANY($1::text[])',[phones]);
+  const offline=await getPool().query('SELECT mobile_number FROM goodie_bag_offline_handovers WHERE mobile_number=ANY($1::text[]) UNION ALL SELECT mobile_number FROM goodie_bag_merch_consolations WHERE mobile_number=ANY($1::text[])',[phones]);
   const known=new Map(existing.rows.map(r=>[r.mobile_number,r]));
   const logged=new Set(offline.rows.map(r=>r.mobile_number));
   const results=rows.map((r,i)=>{
@@ -225,7 +225,7 @@ goodieBagAdminRouter.post('/bulk-commit',async(req,res)=>{
    for(let i=0;i<rows.length;i++){
     const r=rows[i];
     const old=await c.query('SELECT id,nickname FROM participants WHERE mobile_number=$1 FOR UPDATE',[r.phone]);
-    const offline=await c.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1',[r.phone]);
+    const offline=await c.query('SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_merch_consolations WHERE mobile_number=$1',[r.phone]);
     if(offline.rowCount)throw Error('Row '+(i+1)+': already logged');
     if(old.rowCount){
      const person=old.rows[0];
@@ -302,7 +302,7 @@ goodieBagAdminRouter.post('/correct-phone',async(req,res)=>{
  try{
   const result=await withTransaction(async client=>{
    await client.query('SELECT pg_advisory_xact_lock($1)',[7102027]);
-   const exists=await client.query('SELECT 1 FROM participants WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 LIMIT 1',[newPhone]);
+   const exists=await client.query('SELECT 1 FROM participants WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_merch_consolations WHERE mobile_number=$1 LIMIT 1',[newPhone]);
    if(exists.rowCount)throw Error('PHONE_IN_USE');
    const current=recordType==='offline'?
     await client.query('SELECT id,mobile_number FROM goodie_bag_offline_handovers WHERE id=$1 FOR UPDATE',[recordId]):
