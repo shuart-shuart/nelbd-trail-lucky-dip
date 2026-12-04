@@ -17,6 +17,16 @@ export const ResultPage: React.FC = () => {
   const [grabMessage,setGrabMessage]=useState('');
   const [isEmailRecorded,setIsEmailRecorded]=useState(false);
   const [isSubmittingEmail,setIsSubmittingEmail]=useState(false);
+  const [isConsolationMode,setIsConsolationMode]=useState(false);
+  useEffect(()=>{
+    if(session.scenario!=='17_fresh')return;
+    let active=true;
+    fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'})
+      .then(r=>{if(!r.ok)throw new Error('Reward status unavailable');return r.json();})
+      .then(data=>{if(active)setIsConsolationMode(data.goodieBagFullyRedeemed===true);})
+      .catch(()=>{if(active)setIsConsolationMode(false);});
+    return()=>{active=false;};
+  },[session.scenario]);
   const resetSessionRef = useRef(resetSession);
 
   useEffect(() => {
@@ -114,6 +124,16 @@ export const ResultPage: React.FC = () => {
   };
 
   if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess consolation/>;
+  // A 17-stamp consolation is a separate, full-page visitor -> staff journey.
+  // Keep the Lucky Dip prize and Grab email form visible until email is recorded,
+  // then remove the prize thumbnail and other result-card content entirely.
+  if(session.scenario==='17_fresh'&&isConsolationMode&&
+     (!drawResult?.voucherClaimToken||isEmailRecorded)){
+    return <div className="w-full min-h-0 flex-1 flex flex-col justify-center">
+      <EzlinkCompletion scenario="17_fresh" mobile={session.mobileNumber}
+       site={session.site} onDone={()=>setGoodieBagCompleted(true)}/>
+    </div>;
+  }
 
   return (
     <div className="kiosk-result w-full min-h-0 flex-1 flex flex-col items-center justify-center text-center">

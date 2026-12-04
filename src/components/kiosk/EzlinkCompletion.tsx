@@ -7,6 +7,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
  const [rewardName,setRewardName]=useState('17-stamp reward');
  const [pinRequired,setPinRequired]=useState(true);
  const [consolation,setConsolation]=useState(false),[checkingMode,setCheckingMode]=useState(true),[modeError,setModeError]=useState('');
+ const [handedToStaff,setHandedToStaff]=useState(false);
  useEffect(()=>{let active=true;fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Reward status unavailable');return r.json()}).then(d=>{if(active){if(typeof d.rewardName==='string')setRewardName(d.rewardName);if(typeof d.staffPinRequired==='boolean')setPinRequired(d.staffPinRequired);setConsolation(d.goodieBagFullyRedeemed===true);}}).catch(()=>{if(active)setModeError('Unable to verify reward mode. Ask booth staff for assistance.')}).finally(()=>{if(active)setCheckingMode(false)});return()=>{active=false}},[]);
  const [pin,setPin]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
  const complete=async()=>{
@@ -26,7 +27,19 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
  };
  if(checkingMode)return <section className="rounded-2xl bg-nel-pink text-nel-violet p-5">Loading 17-stamp reward options…</section>;
  if(modeError)return <section role="alert" className="rounded-2xl bg-nel-pink text-nel-violet p-5 font-bold">{modeError}</section>;
- if(consolation)return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site} onDone={onDone}/>;
+ if(consolation){
+  if(!handedToStaff)return <section className="w-full flex-1 flex flex-col justify-center my-auto rounded-3xl bg-nel-pink text-nel-violet p-6 sm:p-10 gap-6 text-center" aria-label="17-stamp consolation">
+   <p className="font-dm text-sm font-bold uppercase tracking-wider">17-stamp reward</p>
+   <h1 className="font-nel text-3xl sm:text-4xl font-semibold leading-tight">Goodie Bags — Fully Redeemed</h1>
+   <p className="font-dm text-xl sm:text-2xl font-semibold leading-snug">To thank you for your support, we will share 2 NELBD merch with you!</p>
+   <p className="font-dm text-base">Please show your Design Trail booklet to our booth crew.</p>
+   <button type="button" onClick={()=>setHandedToStaff(true)}
+     className="w-full min-h-14 rounded-xl bg-nel-violet text-nel-pink p-4 font-nel text-xl sm:text-2xl font-semibold">
+     Hand to Staff
+   </button>
+  </section>;
+  return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site} onDone={onDone}/>;
+ }
  // The parent replaces its whole page with the unified Goodie Bag success screen.
  if(done&&onDone)return null;
  if(done)return <section className="rounded-2xl bg-nel-pink text-nel-violet p-5 space-y-3 text-center" role="status">
