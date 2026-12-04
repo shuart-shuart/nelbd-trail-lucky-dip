@@ -51,7 +51,7 @@ kioskQuestRewardsRouter.get('/merchandise',async(req,res)=>{
  if(!goodieBagMode())return res.status(423).json({error:'Consolation is not enabled'});
  const site=req.query.site;
  if(site!=='PDD'&&site!=='PS')return res.status(400).json({error:'Invalid redemption location'});
- try{return res.json({items:await merchAtSite(site),limit:2});}
+ try{return res.json({items:await merchAtSite(site),limit:3});}
  catch{return res.status(503).json({error:'Cannot load merchandise stock'});}
 });
 kioskQuestRewardsRouter.get('/status',async(_req,res)=>{
@@ -66,8 +66,22 @@ kioskQuestRewardsRouter.get('/status',async(_req,res)=>{
   ]);
   const hasBag=Object.fromEntries(stock.rows.map(r=>[r.site,Boolean(r.available)]));
   const hasMerch=Object.fromEntries(merch.rows.map(r=>[r.site,Number(r.quantity)>0]));
+  // Don't promise a S$10 voucher when the normal delivery pipeline, general
+  // stock, or two active S$5 codes are unavailable.
+  const [grabStock,grabCodes]=goodieBagMode()?await Promise.all([
+   getPool().query(`SELECT i.site,i.remaining_quantity,COALESCE(l.paused,false) AS paused
+      FROM site_inventory i LEFT JOIN prize_site_limits l ON l.prize_id=i.prize_id AND l.site=i.site
+      WHERE i.prize_id='grab-voucher'`),
+   getPool().query(`SELECT count(*)::int AS total FROM grab_voucher_codes
+     WHERE assigned_draw_id IS NULL AND denomination_cents=500
+      AND starts_at<=now() AND expires_at>now()`)
+  ]):[{rows:[]},{rows:[]}];
+  const hasGrab=Object.fromEntries(grabStock.rows.map(r=>[r.site,Number(r.remaining_quantity)>0&&!r.paused]));
+  const voucherReady=process.env.NELBD_GRAB_FULFILMENT_ENABLED==='YES'&&
+   process.env.NELBD_POWER_AUTOMATE_ENABLED==='YES'&&Number(grabCodes.rows[0]?.total||0)>=2;
   const bySite=goodieBagMode()
-   ?{PDD:Boolean(hasMerch.PDD),PS:Boolean(hasMerch.PS)}
+   ?{PDD:Boolean(hasMerch.PDD&&hasGrab.PDD&&voucherReady),
+     PS:Boolean(hasMerch.PS&&hasGrab.PS&&voucherReady)}
    :{PDD:Boolean(hasBag.PDD),PS:Boolean(hasBag.PS)};
   return res.json({available:Object.values(bySite).some(Boolean),bySite,
    goodieBagFullyRedeemed:goodieBagMode(),staffPinConfigured:goodieBagMode()||Boolean(pin.rowCount),
@@ -138,13 +152,18 @@ kioskQuestRewardsRouter.post('/redeem',async(req,res)=>{
  */
 kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
  if(!goodieBagMode())return res.status(423).json({error:'Consolation is unavailable'});
+ if(process.env.NELBD_GRAB_FULFILMENT_ENABLED!=='YES'||
+    process.env.NELBD_POWER_AUTOMATE_ENABLED!=='YES')
+  return res.status(423).json({error:'Grab voucher delivery is not configured; ask a supervisor'});
  const mobile=normalizeMobile(req.body?.mobileNumber);
  const {scenario,site,items,handoverConfirmed}=req.body||{};
+ const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
  if(!mobile||!['17_fresh','17_returning'].includes(scenario)||!['PDD','PS'].includes(site)||
-    !Array.isArray(items)||items.length<1||items.length>2||
+    !Array.isArray(items)||items.length<1||items.length>3||
     items.some((id:unknown)=>typeof id!=='string'||!allowedConsolationMerch.includes(id))||
-    new Set(items).size!==items.length||handoverConfirmed!==true)
-  return res.status(400).json({error:'Staff must select and confirm one or two different NELBD merchandise items'});
+    new Set(items).size!==items.length||handoverConfirmed!==true||
+    !email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  return res.status(400).json({error:'Staff must confirm up to three different merchandise items and a valid Grab voucher recipient email'});
  if(!limit(req,'redeem'))return res.status(429).json({error:'Too many attempts. Ask booth staff'});
  try{
   const result=await withTransaction(async client=>{
@@ -162,6 +181,29 @@ kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
     EXISTS(SELECT 1 FROM goodie_bag_merch_consolations WHERE mobile_number=$2) AS used`,
     [person.id,mobile]);
    if(checked.rows[0]?.used)throw Error('ALREADY_REDEEMED');
+
+   // A $10 Grab bundle is issued through the SAME general Grab Voucher
+   // inventory and two distinct $5 codes as the staff-input fallback.
+   const award=await client.query(`SELECT p.id AS prize_id,p.name,p.tier,
+      i.remaining_quantity AS stock_before
+    FROM prizes p JOIN site_inventory i ON i.prize_id='grab-voucher' AND i.site=$1
+    LEFT JOIN prize_site_limits lim ON lim.prize_id=i.prize_id AND lim.site=i.site
+    WHERE p.id='grab-voucher-10' AND i.remaining_quantity>0
+      AND NOT COALESCE(lim.paused,false)
+      AND (lim.daily_cap IS NULL OR
+        (SELECT count(*) FROM inventory_adjustments adj
+         WHERE adj.prize_id='grab-voucher' AND adj.site=i.site AND adj.reason='draw'
+          AND (adj.created_at AT TIME ZONE 'Asia/Singapore')::date =
+              (now() AT TIME ZONE 'Asia/Singapore')::date)<lim.daily_cap)
+    FOR UPDATE OF i`,[site]);
+   if(!award.rowCount)throw Error('NO_GRAB_STOCK');
+   const codes=await client.query(`SELECT id FROM grab_voucher_codes
+     WHERE assigned_draw_id IS NULL AND denomination_cents=500
+       AND starts_at<=now() AND expires_at>now()
+     ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED`);
+   if(codes.rows.length!==2)throw Error('NO_GRAB_CODES');
+
+   // Deduct the actual 1–3 merchandise SKUs, never the Goodie Bag stock.
    for(const id of [...items].sort()){
     const updated=await client.query(`UPDATE site_inventory SET remaining_quantity=remaining_quantity-1,
      claimed_quantity=claimed_quantity+1,updated_at=now()
@@ -173,18 +215,49 @@ kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
       VALUES($1,$2,$3,$4,-1,'manual_adjustment','kiosk-17stamp-consolation')`,
       [id,site,remaining+1,remaining]);
    }
+
+   let ticket='';
+   for(let n=0;n<20;n++){
+    const candidate='NELBD-'+site+'-'+crypto.randomInt(100000,1000000);
+    const taken=await client.query('SELECT 1 FROM draws WHERE ticket_number=$1',[candidate]);
+    if(!taken.rowCount){ticket=candidate;break;}
+   }
+   if(!ticket)throw Error('TICKET_EXHAUSTED');
+   const voucherDraw=await client.query(`INSERT INTO draws
+     (ticket_number,participant_id,prize_id,prize_name,prize_tier,site,status,kiosk_id,claimed_at)
+     VALUES($1,NULL,$2,$3,$4,$5,'claimed','STAFF_INPUT',now()) RETURNING id`,
+     [ticket,award.rows[0].prize_id,award.rows[0].name,award.rows[0].tier,site]);
+   const voucherDrawId=voucherDraw.rows[0].id;
+   const stock=await client.query(`UPDATE site_inventory
+      SET remaining_quantity=remaining_quantity-1,claimed_quantity=claimed_quantity+1,updated_at=now()
+      WHERE prize_id='grab-voucher' AND site=$1 AND remaining_quantity>0
+      RETURNING remaining_quantity`,[site]);
+   if(!stock.rowCount)throw Error('NO_GRAB_STOCK');
+   await client.query(`UPDATE grab_voucher_codes
+     SET assigned_draw_id=$1,assigned_at=now() WHERE id=ANY($2::uuid[])`,
+     [voucherDrawId,codes.rows.map(r=>r.id)]);
+   await client.query(`INSERT INTO grab_voucher_claim_sessions
+     (draw_id,voucher_id,token_hash,recipient_email,status)
+     VALUES($1,$2,$3,$4,'queued')`,
+     [voucherDrawId,codes.rows[0].id,crypto.createHash('sha256').update(crypto.randomBytes(32)).digest('hex'),email]);
+   await client.query(`INSERT INTO inventory_adjustments
+     (prize_id,site,previous_quantity,new_quantity,delta,reason,adjusted_by)
+     VALUES('grab-voucher',$1,$2,$3,-1,'draw','kiosk-17stamp-consolation')`,
+     [site,award.rows[0].stock_before,stock.rows[0].remaining_quantity]);
    await client.query(`INSERT INTO goodie_bag_merch_consolations
-     (site,mobile_number,nickname,draw_id,scenario,merch_first,merch_second,recorded_by,note)
-     VALUES($1,$2,$3,$4,$5,$6,$7,'kiosk_staff_confirmation',$8)`,
-     [site,mobile,person.nickname,person.draw_id,scenario,items[0],items[1]??null,
-      'Goodie Bags fully redeemed; '+items.length+' loose NELBD merchandise handed over']);
-   return {recorded:true,itemCount:items.length};
+     (site,mobile_number,nickname,draw_id,scenario,merch_first,merch_second,merch_third,
+      recorded_by,note,grab_recipient_email,grab_award_draw_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,'kiosk_staff_confirmation',$9,$10,$11)`,
+     [site,mobile,person.nickname,person.draw_id,scenario,items[0],items[1]??null,items[2]??null,
+      'Goodie Bags fully redeemed; '+items.length+' loose NELBD merchandise and S$10 Grab voucher awarded',email,voucherDrawId]);
+   return {recorded:true,itemCount:items.length,grabVoucher:'queued'};
   });
   return res.json(result);
  }catch(e){
   const reason=e instanceof Error?e.message:'';
-  if(['NO_PREVIOUS_LUCKY_DIP','LUCKY_DIP_NOT_CLAIMED','ALREADY_REDEEMED','OUT_OF_STOCK','23505'].includes(reason))
+  if(['NO_PREVIOUS_LUCKY_DIP','LUCKY_DIP_NOT_CLAIMED','ALREADY_REDEEMED','OUT_OF_STOCK','NO_GRAB_STOCK','NO_GRAB_CODES','23505'].includes(reason))
    return res.status(409).json({error:reason==='23505'?'ALREADY_REDEEMED':reason});
-  return res.status(503).json({error:'Consolation status uncertain. Ask an administrator to check history before retrying'});
+  console.error('17-stamp consolation redemption failed',reason==='TICKET_EXHAUSTED'?'TICKET_EXHAUSTED':'UNKNOWN');
+  return res.status(503).json({error:'Redemption status uncertain. Ask an administrator to check history before retrying'});
  }
 });

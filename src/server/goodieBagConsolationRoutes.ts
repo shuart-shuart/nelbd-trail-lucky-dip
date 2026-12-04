@@ -22,7 +22,7 @@ goodieBagConsolationRouter.get('/merchandise',async(_req,res)=>{
 });
 goodieBagConsolationRouter.get('/history',async(_req,res)=>{
  try{
-  const {rows}=await getPool().query('SELECT c.id,c.site,c.mobile_number AS "mobileNumber",c.nickname,c.scenario,c.handed_over_at AS "handedOverAt",c.merch_first AS "firstItem",c.merch_second AS "secondItem",c.recorded_by AS "recordedBy",c.note FROM goodie_bag_merch_consolations c ORDER BY c.handed_over_at DESC LIMIT 100');
+  const {rows}=await getPool().query('SELECT c.id,c.site,c.mobile_number AS "mobileNumber",c.nickname,c.scenario,c.handed_over_at AS "handedOverAt",c.merch_first AS "firstItem",c.merch_second AS "secondItem",c.merch_third AS "thirdItem",c.grab_recipient_email AS "grabRecipientEmail",c.grab_award_draw_id AS "grabAwardDrawId",c.recorded_by AS "recordedBy",c.note FROM goodie_bag_merch_consolations c ORDER BY c.handed_over_at DESC LIMIT 100');
   return res.json(rows);
  }catch{return res.status(503).json({error:'Consolation history unavailable'});}
 });
