@@ -43,10 +43,9 @@ export function MerchConsolationSelection({scenario,mobile,site,onDone}:{scenari
  };
  if(done)return null;
  return <section className="w-full bg-nel-pink text-nel-violet rounded-3xl p-5 sm:p-6 space-y-4" aria-label="Loose NELBD merchandise selection">
-  <p className="text-xs font-bold uppercase tracking-wider">17-stamp reward · Step 2</p>
-  <h2 className="font-nel text-2xl sm:text-3xl font-semibold">Goodie Bags — Fully Redeemed</h2>
-  <p className="font-dm text-base font-semibold">As consolation, booth staff may select up to 2 loose NELBD merchandise items.</p>
-  <p className="text-sm">Staff: verify the 17 stamps in the booklet and tick the items being handed over. Maximum 2 different items per participant.</p>
+  <p className="text-xs font-bold uppercase tracking-wider">Staff redemption · Step 2</p>
+  <h2 className="font-nel text-2xl sm:text-3xl font-semibold">Select NELBD Merchandise</h2>
+  <p className="font-dm text-base font-semibold">Staff: verify the 17 stamps in the booklet, then tick up to 2 different items to hand over.</p>
   {loading?<p>Checking merchandise availability…</p>:
    <div className="space-y-2" role="group" aria-label="Choose up to two merchandise items">
     {items.map(item=>{
@@ -66,6 +65,6 @@ export function MerchConsolationSelection({scenario,mobile,site,onDone}:{scenari
    className="w-full min-h-14 bg-nel-violet text-nel-pink rounded-xl p-3 font-bold text-lg disabled:opacity-50">
    {busy?'RECORDING…':'CONFIRM MERCHANDISE HANDOVER'}
   </button>
-  <p className="text-xs">Only the selected loose merchandise is deducted from inventory. Goodie Bags remain fully redeemed.</p>
+  <p className="text-xs">Inventory is deducted only after staff confirm the handover.</p>
  </section>;
 }
