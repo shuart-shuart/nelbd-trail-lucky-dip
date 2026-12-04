@@ -7,6 +7,25 @@ goodieBagAdminRouter.use((_req,res,next)=>{
  if(process.env.NELBD_GOODIE_BAG_ENABLED!=='YES')return res.status(423).json({error:'Goodie Bag reward is not enabled'});
  next();
 });
+// All-time count of confirmed 17-stamp merchandise consolation handovers.
+// This deliberately counts the full ledger, not the last 100 history records.
+// Linked S$10 awards are allocated/queued, not necessarily delivered yet.
+goodieBagAdminRouter.get('/consolation-summary',async(_req,res)=>{
+ try{
+  const {rows:[summary]}=await getPool().query(`SELECT
+   COUNT(*)::int AS total,
+   COUNT(*) FILTER (WHERE site='PDD')::int AS pdd,
+   COUNT(*) FILTER (WHERE site='PS')::int AS ps,
+   COUNT(*) FILTER (WHERE scenario='17_fresh')::int AS "firstTime",
+   COUNT(*) FILTER (WHERE scenario='17_returning')::int AS returning,
+   COUNT(*) FILTER (WHERE grab_award_draw_id IS NOT NULL)::int AS "grab10Allocated"
+   FROM goodie_bag_merch_consolations`);
+  return res.json(summary);
+ }catch(e){
+  console.error('Goodie Bag consolation summary unavailable',e instanceof Error?e.message:'Unknown error');
+  return res.status(503).json({error:'Consolation totals temporarily unavailable'});
+ }
+});
 goodieBagAdminRouter.get('/inventory',async(_req,res)=>{
  try{
   const {rows}=await getPool().query('SELECT site,total_quantity AS total,redeemed_quantity AS redeemed,(total_quantity-redeemed_quantity) AS remaining FROM goodie_bag_inventory ORDER BY site');
