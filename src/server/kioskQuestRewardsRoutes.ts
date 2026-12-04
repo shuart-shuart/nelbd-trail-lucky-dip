@@ -51,7 +51,7 @@ kioskQuestRewardsRouter.get('/merchandise',async(req,res)=>{
  if(!goodieBagMode())return res.status(423).json({error:'Consolation is not enabled'});
  const site=req.query.site;
  if(site!=='PDD'&&site!=='PS')return res.status(400).json({error:'Invalid redemption location'});
- try{return res.json({items:await merchAtSite(site),limit:2});}
+ try{return res.json({items:await merchAtSite(site),limit:3});}
  catch{return res.status(503).json({error:'Cannot load merchandise stock'});}
 });
 kioskQuestRewardsRouter.get('/status',async(_req,res)=>{
