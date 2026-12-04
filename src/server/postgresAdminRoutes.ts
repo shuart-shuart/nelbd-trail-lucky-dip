@@ -5,6 +5,7 @@ import {sendDailyCsvBackupTest} from './dailyCsvBackupEmail.ts';
 import {questManualOutlookRouter} from './questManualOutlookRoutes.ts';
 import {ezlinkAdminRouter} from './ezlinkAdminRoutes.ts';
 import {goodieBagAdminRouter} from './goodieBagAdminRoutes.ts';
+import {goodieBagConsolationRouter} from './goodieBagConsolationRoutes.ts';
 import {luckyDipCorrectionsRouter} from './luckyDipCorrectionsRoutes.ts';
 import {grabStaffAdminRouter} from './grabStaffAdminRoutes.ts';
 import {questAdminRouter} from './questRoutes.ts';
@@ -27,6 +28,7 @@ postgresAdminRouter.use('/quest',questFulfilmentAdminRouter);
 postgresAdminRouter.use('/quest',questManualOutlookRouter);
 postgresAdminRouter.use('/ezlink',ezlinkAdminRouter);
 postgresAdminRouter.use('/goodie-bag',goodieBagAdminRouter);
+postgresAdminRouter.use('/goodie-bag-consolation',goodieBagConsolationRouter);
 postgresAdminRouter.use('/lucky-dip-corrections',luckyDipCorrectionsRouter);
 postgresAdminRouter.use('/grab-vouchers/staff',grabStaffAdminRouter);
 postgresAdminRouter.post('/logout', async (req,res) => {
