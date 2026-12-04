@@ -7,7 +7,7 @@ import nelbdLogo from '../../assets/img/nelbd-logo.png';
 const RETURN_SECONDS=3;
 
 /** Shown only after the server confirms the physical Goodie Bag handover. */
-export function GoodieBagSuccess(){
+export function GoodieBagSuccess({consolation=false}:{consolation?:boolean}={}){
  const navigate=useNavigate();
  const {resetSession}=useKiosk();
  const [remaining,setRemaining]=useState(RETURN_SECONDS);
@@ -30,7 +30,7 @@ export function GoodieBagSuccess(){
     <CheckCircle2 className="w-12 h-12 sm:w-14 sm:h-14" aria-hidden="true"/>
    </div>
    <div className="space-y-2">
-    <h1 className="font-nel text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">Goodie Bag collected!</h1>
+    <h1 className="font-nel text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">{consolation?'NELBD merchandise collected!':'Goodie Bag collected!'}</h1>
    </div>
    <p className="font-dm text-base font-semibold text-nel-violet">Handover recorded. Returning to the start screen automatically.</p>
   </section>

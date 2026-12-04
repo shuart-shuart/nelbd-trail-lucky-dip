@@ -14,10 +14,11 @@ export const RedemptionChoicePage:React.FC=()=>{
  const [availableBySite,setAvailableBySite]=React.useState<Record<'PDD'|'PS',boolean>|null>(null);
  const [configured,setConfigured]=React.useState(false);
  const [rewardName,setRewardName]=React.useState('17-stamp reward');
+ const [fullyRedeemed,setFullyRedeemed]=React.useState(false);
  React.useEffect(()=>{
   let active=true;
   fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'}).then(r=>r.json())
-   .then(d=>{if(active){setAvailableBySite({PDD:Boolean(d.bySite?.PDD),PS:Boolean(d.bySite?.PS)});setConfigured(Boolean(d.staffPinConfigured));if(typeof d.rewardName==='string')setRewardName(d.rewardName);}})
+   .then(d=>{if(active){setAvailableBySite({PDD:Boolean(d.bySite?.PDD),PS:Boolean(d.bySite?.PS)});setConfigured(Boolean(d.staffPinConfigured));if(typeof d.rewardName==='string')setRewardName(d.rewardName);setFullyRedeemed(d.goodieBagFullyRedeemed===true);}})
    .catch(()=>{if(active)setAvailableBySite({PDD:false,PS:false})});
   return()=>{active=false};
  },[]);
@@ -29,10 +30,10 @@ export const RedemptionChoicePage:React.FC=()=>{
   <div role="radiogroup" aria-label="Redemption type" className="space-y-2">
    {choices.map(item=><button type="button" role="radio" aria-checked={choice===item.id} key={item.id}
     onClick={()=>setChoice(item.id)} className={'w-full rounded-xl p-4 border-2 text-left font-dm '+(choice===item.id?'border-nel-violet bg-white':'border-nel-violet/30 bg-nel-pink')}>
-    <strong className="block text-lg">{item.title}</strong><span className="text-sm">{item.description.replace('17-stamp reward',rewardName)}</span>
+    <strong className="block text-lg">{item.title}</strong><span className="text-sm">{fullyRedeemed&&item.id!=='8_only'?'Goodie Bags — FULLY REDEEMED · Choose up to 2 loose NELBD merchandise items':item.description.replace('17-stamp reward',rewardName)}</span>
    </button>)}
   </div>
-  {choice!=='8_only'&&available===false&&<p role="status" className="text-sm font-semibold">17-stamp reward redemptions are unavailable until {rewardName} stock and staff access are configured. Please ask booth staff.</p>}
+  {choice!=='8_only'&&available===false&&<p role="status" className="text-sm font-semibold">Loose NELBD merchandise redemption is unavailable at this hub. Please ask booth staff. Please ask booth staff.</p>}
   <button onClick={continueToDetails} disabled={choice!=='8_only'&&(available!==true||!configured)}
    className="w-full rounded-xl bg-nel-violet text-nel-pink p-4 font-bold text-xl disabled:opacity-50">CONTINUE</button>
   <p className="sr-only">Current hub {session.site}</p>

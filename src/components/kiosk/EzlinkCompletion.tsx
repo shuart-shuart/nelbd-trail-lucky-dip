@@ -1,11 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
+import {MerchConsolationSelection} from './MerchConsolationSelection';
 type Scenario='17_fresh'|'17_returning';
 export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenario;mobile:string;site:'PDD'|'PS';onDone?:()=>void}){
  const navigate=useNavigate();
  const [rewardName,setRewardName]=useState('17-stamp reward');
  const [pinRequired,setPinRequired]=useState(true);
- useEffect(()=>{let active=true;fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'}).then(r=>r.json()).then(d=>{if(active){if(typeof d.rewardName==='string')setRewardName(d.rewardName);if(typeof d.staffPinRequired==='boolean')setPinRequired(d.staffPinRequired)}}).catch(()=>{});return()=>{active=false}},[]);
+ const [consolation,setConsolation]=useState(false),[checkingMode,setCheckingMode]=useState(true),[modeError,setModeError]=useState('');
+ useEffect(()=>{let active=true;fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Reward status unavailable');return r.json()}).then(d=>{if(active){if(typeof d.rewardName==='string')setRewardName(d.rewardName);if(typeof d.staffPinRequired==='boolean')setPinRequired(d.staffPinRequired);setConsolation(d.goodieBagFullyRedeemed===true);}}).catch(()=>{if(active)setModeError('Unable to verify reward mode. Ask booth staff for assistance.')}).finally(()=>{if(active)setCheckingMode(false)});return()=>{active=false}},[]);
  const [pin,setPin]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
  const complete=async()=>{
   if(busy||done||(pinRequired&&!/^\d{6,12}$/.test(pin)))return;
@@ -22,6 +24,9 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
   }catch(e){setError(e instanceof Error?e.message:'Please ask staff for assistance');}
   finally{setBusy(false);}
  };
+ if(checkingMode)return <section className="rounded-2xl bg-nel-pink text-nel-violet p-5">Loading 17-stamp reward options…</section>;
+ if(modeError)return <section role="alert" className="rounded-2xl bg-nel-pink text-nel-violet p-5 font-bold">{modeError}</section>;
+ if(consolation)return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site} onDone={onDone}/>;
  // The parent replaces its whole page with the unified Goodie Bag success screen.
  if(done&&onDone)return null;
  if(done)return <section className="rounded-2xl bg-nel-pink text-nel-violet p-5 space-y-3 text-center" role="status">

@@ -24,7 +24,7 @@ export const ReturningRewardPage:React.FC=()=>{
    setEligible(true);
   }catch(e){setError(e instanceof Error?e.message:'Unable to verify phone');}finally{setBusy(false);}
  };
- if(completed)return <GoodieBagSuccess />;
+ if(completed)return <GoodieBagSuccess consolation/>;
  return <div className="w-full my-auto space-y-3">
   {!eligible&&<section className="bg-nel-pink text-nel-violet p-5 sm:p-6 rounded-3xl space-y-4">
    <h1 className="font-nel text-2xl sm:text-3xl font-semibold">17 Stamps · Returning</h1>

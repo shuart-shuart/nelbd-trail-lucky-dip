@@ -113,7 +113,7 @@ export const ResultPage: React.FC = () => {
     }
   };
 
-  if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess />;
+  if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess consolation/>;
 
   return (
     <div className="kiosk-result w-full min-h-0 flex-1 flex flex-col items-center justify-center text-center">
