@@ -62,6 +62,10 @@ async function main() {
     console.log('Explicit kiosk 17-stamp merchandise migration requested.');
     await run(['scripts/apply-kiosk-consolation-migration.ts']);
   }
+  if (process.env.APPLY_NELBD_CONSOLATION_GRAB10_MIGRATION === 'YES') {
+    console.log('Explicit three-merch Grab $10 consolation migration requested.');
+    await run(['scripts/apply-consolation-grab10-migration.ts']);
+  }
   if (process.env.CONFIRM_NELBD_ADMIN_BOOTSTRAP === 'YES') {
     console.log('One-time PostgreSQL administrator bootstrap requested.');
     await run(['scripts/bootstrap-postgres-admin.ts']);
