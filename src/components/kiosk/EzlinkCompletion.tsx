@@ -8,6 +8,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
  const [pinRequired,setPinRequired]=useState(true);
  const [consolation,setConsolation]=useState(false),[checkingMode,setCheckingMode]=useState(true),[modeError,setModeError]=useState('');
  const [handedToStaff,setHandedToStaff]=useState(false);
+ const [consolationEmail,setConsolationEmail]=useState('');
  useEffect(()=>{let active=true;fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Reward status unavailable');return r.json()}).then(d=>{if(active){if(typeof d.rewardName==='string')setRewardName(d.rewardName);if(typeof d.staffPinRequired==='boolean')setPinRequired(d.staffPinRequired);setConsolation(d.goodieBagFullyRedeemed===true);}}).catch(()=>{if(active)setModeError('Unable to verify reward mode. Ask booth staff for assistance.')}).finally(()=>{if(active)setCheckingMode(false)});return()=>{active=false}},[]);
  const [pin,setPin]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[error,setError]=useState('');
  const complete=async()=>{
@@ -31,14 +32,24 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
   if(!handedToStaff)return <section className="w-full flex-1 flex flex-col justify-center my-auto rounded-3xl bg-nel-pink text-nel-violet p-6 sm:p-10 gap-6 text-center" aria-label="17-stamp consolation">
    <p className="font-dm text-sm font-bold uppercase tracking-wider">17-stamp reward</p>
    <h1 className="font-nel text-3xl sm:text-4xl font-semibold leading-tight">Goodie Bags — Fully Redeemed</h1>
-   <p className="font-dm text-xl sm:text-2xl font-semibold leading-snug">To thank you for your support, we will share 2 NELBD merch with you!</p>
+   <p className="font-dm text-xl sm:text-2xl font-semibold leading-snug">To thank you for your support, we will share 3 NELBD merch with you!</p>
+   <p className="font-dm text-base">You will also receive a S$10 Grab voucher by email. Enter the recipient email address below.</p>
+   <label htmlFor="consolation-grab-email" className="w-full text-left font-dm font-bold text-sm">
+    Email for your S$10 Grab voucher
+    <input id="consolation-grab-email" type="email" required autoComplete="email" inputMode="email" maxLength={254}
+     value={consolationEmail} onChange={e=>setConsolationEmail(e.target.value)}
+     placeholder="name@example.com"
+     className="mt-2 w-full min-h-14 border-2 border-nel-violet rounded-xl bg-white text-nel-violet p-3 text-lg font-dm"/>
+   </label>
    <p className="font-dm text-base">Please show your Design Trail booklet to our booth crew.</p>
-   <button type="button" onClick={()=>setHandedToStaff(true)}
-     className="w-full min-h-14 rounded-xl bg-nel-violet text-nel-pink p-4 font-nel text-xl sm:text-2xl font-semibold">
+   <button type="button" disabled={!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(consolationEmail.trim())}
+     onClick={()=>setHandedToStaff(true)}
+     className="w-full min-h-14 rounded-xl bg-nel-violet text-nel-pink p-4 font-nel text-xl sm:text-2xl font-semibold disabled:opacity-50">
      Hand to Staff
    </button>
   </section>;
-  return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site} onDone={onDone}/>;
+  return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site}
+    email={consolationEmail.trim().toLowerCase()} onDone={onDone} onBack={()=>setHandedToStaff(false)}/>;
  }
  // The parent replaces its whole page with the unified Goodie Bag success screen.
  if(done&&onDone)return null;
