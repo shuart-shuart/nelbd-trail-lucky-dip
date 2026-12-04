@@ -18,13 +18,17 @@ export const ResultPage: React.FC = () => {
   const [isEmailRecorded,setIsEmailRecorded]=useState(false);
   const [isSubmittingEmail,setIsSubmittingEmail]=useState(false);
   const [isConsolationMode,setIsConsolationMode]=useState(false);
+  const [rewardModeLoading,setRewardModeLoading]=useState(session.scenario==='17_fresh');
+  const [rewardModeError,setRewardModeError]=useState(false);
+  const [showStaffStep,setShowStaffStep]=useState(false);
   useEffect(()=>{
     if(session.scenario!=='17_fresh')return;
     let active=true;
     fetch('/api/kiosk/quest-rewards/status',{cache:'no-store'})
       .then(r=>{if(!r.ok)throw new Error('Reward status unavailable');return r.json();})
       .then(data=>{if(active)setIsConsolationMode(data.goodieBagFullyRedeemed===true);})
-      .catch(()=>{if(active)setIsConsolationMode(false);});
+      .catch(()=>{if(active)setRewardModeError(true);})
+      .finally(()=>{if(active)setRewardModeLoading(false);});
     return()=>{active=false;};
   },[session.scenario]);
   const resetSessionRef = useRef(resetSession);
@@ -80,13 +84,22 @@ export const ResultPage: React.FC = () => {
     }
   }, [drawResult]);
 
-  // The Lucky Dip result is shown for a full three minutes for both
-  // 8-stamp and first-time 17-stamp participants. Once a 17-stamp visitor
-  // enters the staff consolation handover, suspend the result countdown:
-  // staff must not be interrupted while recording real stock/voucher awards.
-  const staffHandoverActive = session.scenario==='17_fresh' &&
-    (goodieBagCompleted ||
-      (isConsolationMode && (!drawResult?.voucherClaimToken || isEmailRecorded)));
+  // The visitor can move on early via Next. A 17-stamp participant
+  // continues to the staff reward handover; an 8-stamp participant finishes.
+  // Never skip a required Grab recipient email or an unverified reward mode.
+  const isFirstTime=session.scenario==='17_fresh';
+  const grabEmailRequired=Boolean(drawResult?.voucherClaimToken&&!isEmailRecorded);
+  const canContinue=!isSubmittingEmail&&(!isFirstTime||
+    (!grabEmailRequired&&!rewardModeLoading&&!rewardModeError));
+  const staffHandoverActive=isFirstTime&&(showStaffStep||goodieBagCompleted);
+  const goNext=()=>{
+    if(!canContinue)return;
+    if(isFirstTime)setShowStaffStep(true);
+    else{
+      resetSessionRef.current();
+      navigate('/',{replace:true});
+    }
+  };
   const countdownDeadlineRef=useRef<number|null>(null);
   useEffect(() => {
     if(staffHandoverActive)return;
@@ -98,15 +111,24 @@ export const ResultPage: React.FC = () => {
       const remaining=Math.max(0,Math.ceil((countdownDeadlineRef.current!-Date.now())/1000));
       setCountdown(remaining);
       if(remaining===0&&!finished){
-        finished=true;
-        resetSessionRef.current();
-        navigate('/',{replace:true});
+        if(isFirstTime){
+          if(canContinue){
+            finished=true;
+            setShowStaffStep(true);
+          }
+          // An unfinished Grab email or reward-status check must not be
+          // bypassed by the timer; Next remains available afterwards.
+        }else{
+          finished=true;
+          resetSessionRef.current();
+          navigate('/',{replace:true});
+        }
       }
     };
     tick();
     const timer=window.setInterval(tick,1000);
     return()=>window.clearInterval(timer);
-  },[navigate,staffHandoverActive]);
+  },[navigate,staffHandoverActive,isFirstTime,canContinue]);
 
   const submitGrabEmail = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -134,11 +156,9 @@ export const ResultPage: React.FC = () => {
   };
 
   if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess consolation/>;
-  // A 17-stamp consolation is a separate, full-page visitor -> staff journey.
-  // Keep the Lucky Dip prize and Grab email form visible until email is recorded,
-  // then remove the prize thumbnail and other result-card content entirely.
-  if(session.scenario==='17_fresh'&&isConsolationMode&&
-     (!drawResult?.voucherClaimToken||isEmailRecorded)){
+  // The visitor sees the Lucky Dip result until Next or the 180-second
+  // timeout. Only then show the standalone staff consolation/handover screen.
+  if(isFirstTime&&showStaffStep){
     return <div className="w-full min-h-0 flex-1 flex flex-col justify-center">
       <EzlinkCompletion scenario="17_fresh" mobile={session.mobileNumber}
        site={session.site} onDone={()=>setGoodieBagCompleted(true)}/>
@@ -214,16 +234,25 @@ export const ResultPage: React.FC = () => {
           {ticketNumber && <p className="font-dm font-medium text-nel-violet/80">Ticket: {ticketNumber}</p>}
         </div>
 
-        {session.scenario==='17_fresh'&&<div className="w-full mt-3">
-          {drawResult?.voucherClaimToken&&!isEmailRecorded
-            ?<p className="bg-nel-pink text-nel-violet rounded-lg p-3 text-sm font-bold">Please submit the Grab voucher recipient email above before completing your 17-stamp reward.</p>
-            :<EzlinkCompletion scenario="17_fresh" mobile={session.mobileNumber} site={session.site} onDone={()=>setGoodieBagCompleted(true)}/>}
-        </div>}
+        {isFirstTime&&grabEmailRequired&&
+          <p className="bg-nel-pink text-nel-violet rounded-lg p-3 text-sm font-bold">
+            Please submit your Grab voucher recipient email above before continuing.
+          </p>}
+        {isFirstTime&&rewardModeError&&
+          <p role="alert" className="text-sm font-bold text-nel-violet">
+            Cannot verify 17-stamp reward availability. Please ask booth staff.
+          </p>}
         {session.scenario!=='17_fresh'&&<p className="kiosk-result-disclaimer font-dm text-nel-violet">
           Prizes are subject to availability. Limited to one redemption per person.
         </p>}
+        <button type="button" disabled={!canContinue} onClick={goNext}
+          className="w-full max-w-md min-h-14 rounded-xl bg-nel-violet px-6 py-3 font-nel text-xl font-semibold text-nel-pink disabled:opacity-50">
+          Next
+        </button>
         <p className="kiosk-result-countdown text-nel-violet/75 font-medium font-dm" aria-live="off">
-          Resetting in {countdown}s
+          {isFirstTime
+            ?(countdown>0?`Continuing in ${countdown}s`:'Press Next to continue')
+            :`Resetting in ${countdown}s`}
         </p>
       </div>
     </div>
