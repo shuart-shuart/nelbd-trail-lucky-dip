@@ -42,7 +42,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
      className="mt-2 w-full min-h-14 border-2 border-nel-violet rounded-xl bg-white text-nel-violet p-3 text-lg font-dm"/>
    </label>
    <p className="font-dm text-base">Please show your Design Trail booklet to our booth crew.</p>
-   <button type="button" disabled={!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(consolationEmail.trim())}
+   <button type="button" disabled={!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(consolationEmail.trim())}
      onClick={()=>setHandedToStaff(true)}
      className="w-full min-h-14 rounded-xl bg-nel-violet text-nel-pink p-4 font-nel text-xl sm:text-2xl font-semibold disabled:opacity-50">
      Hand to Staff
