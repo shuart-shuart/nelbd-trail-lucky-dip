@@ -49,9 +49,10 @@ luckyDipCorrectionsRouter.post('/correct-phone',async(req,res)=>{
    if(!rows.length)throw Error('NOT_FOUND');
    if(rows[0].old!==oldPhone)throw Error('OLD_MISMATCH');
    const inUse=await c.query(`SELECT 1 FROM participants WHERE mobile_number=$1
-      UNION ALL SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 LIMIT 1`,[newPhone]);
+      UNION ALL SELECT 1 FROM goodie_bag_offline_handovers WHERE mobile_number=$1 UNION ALL SELECT 1 FROM goodie_bag_merch_consolations WHERE mobile_number=$1 LIMIT 1`,[newPhone]);
    if(inUse.rowCount)throw Error('PHONE_IN_USE');
    await c.query('UPDATE participants SET mobile_number=$2 WHERE id=$1',[rows[0].id,newPhone]);
+   await c.query('UPDATE goodie_bag_merch_consolations SET mobile_number=$2 WHERE draw_id IN (SELECT id FROM draws WHERE participant_id=$1)',[rows[0].id,newPhone]);
    await c.query(`INSERT INTO lucky_dip_phone_change_audit
      (participant_id,ticket_number,old_mobile,new_mobile,changed_by,reason)
      VALUES($1,$2,$3,$4,$5,$6)`,[rows[0].id,ticket,oldPhone,newPhone,res.locals.admin.email,reason]);
