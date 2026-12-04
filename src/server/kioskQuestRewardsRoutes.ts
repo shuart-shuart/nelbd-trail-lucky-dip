@@ -107,7 +107,7 @@ kioskQuestRewardsRouter.post('/redeem',async(req,res)=>{
    const {rows:[r]}=await c.query(
     goodieBagMode()?'SELECT p.id AS participant_id,d.id AS draw_id,d.site,d.status,e.id AS ezlink_id,g.id AS goodie_bag_id,o.id AS offline_goodie_bag_id,con.id AS consolation_id FROM participants p JOIN draws d ON d.participant_id=p.id LEFT JOIN ezlink_redemptions e ON e.participant_id=p.id LEFT JOIN goodie_bag_redemptions g ON g.participant_id=p.id LEFT JOIN goodie_bag_offline_handovers o ON o.mobile_number=p.mobile_number LEFT JOIN goodie_bag_merch_consolations con ON con.mobile_number=p.mobile_number WHERE p.mobile_number=$1 FOR UPDATE OF p,d':'SELECT p.id AS participant_id,d.id AS draw_id,d.site,d.status,e.id AS ezlink_id FROM participants p JOIN draws d ON d.participant_id=p.id LEFT JOIN ezlink_redemptions e ON e.participant_id=p.id WHERE p.mobile_number=$1 FOR UPDATE OF p,d',[mobile]);
    if(!r)throw new Error('NO_PREVIOUS_LUCKY_DIP');
-   if(r.ezlink_id||r.goodie_bag_id||r.offline_goodie_bag_id)throw new Error('ALREADY_REDEEMED');
+   if(r.ezlink_id||r.goodie_bag_id||r.offline_goodie_bag_id||r.consolation_id)throw new Error('ALREADY_REDEEMED');
    if(r.status!=='claimed')throw new Error('LUCKY_DIP_NOT_CLAIMED');
    const useBag=goodieBagMode();
    const stock=useBag
