@@ -66,8 +66,22 @@ kioskQuestRewardsRouter.get('/status',async(_req,res)=>{
   ]);
   const hasBag=Object.fromEntries(stock.rows.map(r=>[r.site,Boolean(r.available)]));
   const hasMerch=Object.fromEntries(merch.rows.map(r=>[r.site,Number(r.quantity)>0]));
+  // Don't promise a S$10 voucher when the normal delivery pipeline, general
+  // stock, or two active S$5 codes are unavailable.
+  const [grabStock,grabCodes]=goodieBagMode()?await Promise.all([
+   getPool().query(`SELECT i.site,i.remaining_quantity,COALESCE(l.paused,false) AS paused
+      FROM site_inventory i LEFT JOIN prize_site_limits l ON l.prize_id=i.prize_id AND l.site=i.site
+      WHERE i.prize_id='grab-voucher'`),
+   getPool().query(`SELECT count(*)::int AS total FROM grab_voucher_codes
+     WHERE assigned_draw_id IS NULL AND denomination_cents=500
+      AND starts_at<=now() AND expires_at>now()`)
+  ]):[{rows:[]},{rows:[]}];
+  const hasGrab=Object.fromEntries(grabStock.rows.map(r=>[r.site,Number(r.remaining_quantity)>0&&!r.paused]));
+  const voucherReady=process.env.NELBD_GRAB_FULFILMENT_ENABLED==='YES'&&
+   process.env.NELBD_POWER_AUTOMATE_ENABLED==='YES'&&Number(grabCodes.rows[0]?.total||0)>=2;
   const bySite=goodieBagMode()
-   ?{PDD:Boolean(hasMerch.PDD),PS:Boolean(hasMerch.PS)}
+   ?{PDD:Boolean(hasMerch.PDD&&hasGrab.PDD&&voucherReady),
+     PS:Boolean(hasMerch.PS&&hasGrab.PS&&voucherReady)}
    :{PDD:Boolean(hasBag.PDD),PS:Boolean(hasBag.PS)};
   return res.json({available:Object.values(bySite).some(Boolean),bySite,
    goodieBagFullyRedeemed:goodieBagMode(),staffPinConfigured:goodieBagMode()||Boolean(pin.rowCount),
