@@ -189,14 +189,20 @@ grabStaffRouter.post('/submit',async(req,res)=>{
    // The same advisory lock as the ordinary kiosk draw prevents simultaneous
    // stock/cap changes from racing this manual fallback.
    await client.query('SELECT pg_advisory_xact_lock($1)',[7102026]);
-   const old=await client.query('SELECT draw_id FROM grab_staff_contact_submissions WHERE contact_fingerprint=$1 LIMIT 1',[fingerprint]);
-   if(old.rowCount)throw Error('DUPLICATE_CONTACT');
-   if(method==='email'){
-    const used=await client.query('SELECT 1 FROM grab_voucher_claim_sessions WHERE lower(recipient_email)=$1 LIMIT 1',[email]);
-    if(used.rowCount)throw Error('DUPLICATE_CONTACT');
-   }else{
-    const existing=await client.query('SELECT 1 FROM participants WHERE mobile_number=$1 LIMIT 1',[phone]);
-    if(existing.rowCount)throw Error('DUPLICATE_CONTACT');
+   // FARM may issue multiple independently authorized awards to the same
+   // recipient email. All other staff-input sites retain duplicate protection.
+   // FARM rows receive no fingerprint so the existing partial UNIQUE index
+   // never blocks a repeat; each claim still has its own unique draw and codes.
+   if(collectionSite!=='FARM'){
+    const old=await client.query('SELECT draw_id FROM grab_staff_contact_submissions WHERE contact_fingerprint=$1 LIMIT 1',[fingerprint]);
+    if(old.rowCount)throw Error('DUPLICATE_CONTACT');
+    if(method==='email'){
+     const used=await client.query('SELECT 1 FROM grab_voucher_claim_sessions WHERE lower(recipient_email)=$1 LIMIT 1',[email]);
+     if(used.rowCount)throw Error('DUPLICATE_CONTACT');
+    }else{
+     const existing=await client.query('SELECT 1 FROM participants WHERE mobile_number=$1 LIMIT 1',[phone]);
+     if(existing.rowCount)throw Error('DUPLICATE_CONTACT');
+    }
    }
    // Staff fallback uses the existing general Grab Voucher stock bucket, not
    // the dormant denomination prize inventory. Inactive here means unavailable
@@ -255,7 +261,7 @@ grabStaffRouter.post('/submit',async(req,res)=>{
       staff_input,contact_fingerprint)
      VALUES($1,$2,$3,$4,$5,$6,true,$7)`,
      [drawId,collectionSite,method,method==='email'?email:null,method==='phone'?phone:null,
-      method==='phone'?'pending':'not_applicable',fingerprint]);
+      method==='phone'?'pending':'not_applicable',collectionSite==='FARM'?null:fingerprint]);
    await client.query(`INSERT INTO inventory_adjustments
      (prize_id,site,previous_quantity,new_quantity,delta,reason,adjusted_by)
      VALUES($1,$2,$3,$4,-1,'draw','staff-input')`,

@@ -99,7 +99,7 @@ export const GrabStaffContactPage:React.FC=()=>{
         <label className="rounded-lg border border-[#270342] bg-[#EEE0F7] p-3"><input type="radio" checked={amount===10} onChange={()=>setAmount(10)}/> <strong>S$10</strong></label>
        </div>
       </fieldset>
-      {collectionSite==='FARM'?<p className="rounded-lg bg-white p-3 text-sm font-semibold">FARM: email only. Voucher stock will be taken from an eligible PDD or PS pool and logged as FARM staff-input.</p>:
+      {collectionSite==='FARM'?<p className="rounded-lg bg-white p-3 text-sm font-semibold">FARM: email only. The same address may receive multiple separately confirmed awards. Each submission reserves new voucher codes and deducts one award from eligible PDD or PS stock.</p>:
        <fieldset className="space-y-2"><legend className="font-semibold">Contact method</legend>
         <label className="flex items-center gap-2"><input type="radio" checked={method==='email'} onChange={()=>setMethod('email')}/> Email — automatic voucher delivery</label>
         <label className="flex items-center gap-2"><input type="radio" checked={method==='phone'} onChange={()=>setMethod('phone')}/> Handphone — manual follow-up</label>
