@@ -21,9 +21,9 @@ Use only if the normal Lucky Dip app fails **before a winner receives a prize**.
 - Staff password must be ≥12 chars in the Render `NELBD_GRAB_STAFF_PASSWORD` secret; public 3-digit PINs not permitted.
 - Server-side authenticated sessions, same-origin write checks and per-session request throttling remain in place.
 - The general `grab-voucher` prize may be inactive for random Lucky Dip draws; staff-input explicitly uses its PDD/PS stock row regardless of that inactive flag. Sufficient remaining general stock and available, in-date Grab S$5 codes are required; general hub pause and daily caps remain enforced. The S$5/S$10 prize identifiers remain on draw records solely to preserve the correct one-code/two-code email bundle.
-- Contact fingerprint is keyed using existing voucher encryption secret and has a unique index for staff submissions. Email is also checked against existing queued/sent claims; handphone against existing Lucky Dip participants. Existing real winner records are never edited by the fallback.
+- For PDD/PS, the contact fingerprint is keyed using the existing voucher encryption secret and has a unique index for staff submissions. PDD/PS email is also checked against existing queued/sent claims and handphone against existing Lucky Dip participants. FARM repeat-email exceptions are documented below. Existing real winner records are never edited by the fallback.
 - All stock, draw, code assignment, claim and staff-input audit writes are in one transaction. A failure rolls back everything.
-- The staff page cannot reveal voucher codes, arbitrarily change inventory, use a S$50 prize, or submit more than one claim with the same contact.
+- The staff page cannot reveal voucher codes, arbitrarily change inventory, or use a S$50 prize. PDD/PS allow at most one staff claim per contact; FARM allows separate, explicitly verified repeat-email claims.
 - **Limitation:** Without a kiosk identity or prior winning ticket, this cannot prove two different email addresses belong to the same participant, and using a shared family email can legitimately trigger the duplicate check. Staff verification remains essential.
 
 ## Rollout
@@ -48,3 +48,9 @@ The main staff portal password continues to cover PDD and PS. FARM requires an *
 To enable FARM, set a separate secret `NELBD_GRAB_FARM_VERIFICATION_PASSWORD` on the **Render web service → Environment**. Use a unique, randomly generated password of **at least 12 characters**, different from `NELBD_GRAB_STAFF_PASSWORD`. The secret is read server-side only. Never put it in GitHub, the page code, screenshots, or this chat. If the setting is absent/too short/the same as the main password, **FARM access fails closed**; PDD/PS are unaffected. Saving an environment variable in Render triggers a deploy; wait for Live before testing.
 
 Verification authorizes access only. It does not reserve codes or change inventory. Only the final explicitly confirmed staff-input submission allocates a voucher, from the general `grab-voucher` stock as before.
+
+## Repeat FARM recipient emails (5 December 2026)
+
+FARM permits **multiple separate, staff-verified claims using the same recipient email**, including an email already used for a previous Lucky Dip or staff-issued Grab award. This exception applies only when `collection_site='FARM'`; PDD and PS retain their duplicate-contact and existing Grab-email checks. For new FARM rows, `contact_fingerprint` is deliberately NULL, so the existing partial unique index does not reject a repeat. Historical FARM submissions and their fingerprints remain unchanged; no migration is required.
+
+Each submission still requires the main staff session, valid 15-minute FARM password grant, a new explicit confirmation, stock and in-date codes, and the existing request limit. Each claim creates a distinct synthetic draw, reserves fresh codes, deducts one award from the general PDD/PS Grab stock pool, logs FARM as collection site and queues the existing Power Automate email worker. Staff must verify eligibility for every new claim; repeated emails alone are not proof of a separate eligible redemption.
