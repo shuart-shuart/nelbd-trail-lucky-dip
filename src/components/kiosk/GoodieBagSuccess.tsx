@@ -2,12 +2,13 @@ import React,{useEffect,useRef,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {CheckCircle2} from 'lucide-react';
 import {useKiosk} from '../../context/KioskContext';
+import type {StampRewardCompletion} from './EzlinkCompletion';
 import nelbdLogo from '../../assets/img/nelbd-logo.png';
 
 const RETURN_SECONDS=3;
 
-/** Shown only after the server confirms the physical Goodie Bag handover. */
-export function GoodieBagSuccess({consolation=false}:{consolation?:boolean}={}){
+/** Shown after the server confirms the 17-stamp redemption. */
+export function GoodieBagSuccess({reward}:{reward:StampRewardCompletion}){
  const navigate=useNavigate();
  const {resetSession}=useKiosk();
  const [remaining,setRemaining]=useState(RETURN_SECONDS);
@@ -30,9 +31,9 @@ export function GoodieBagSuccess({consolation=false}:{consolation?:boolean}={}){
     <CheckCircle2 className="w-12 h-12 sm:w-14 sm:h-14" aria-hidden="true"/>
    </div>
    <div className="space-y-2">
-    <h1 className="font-nel text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">{consolation?'NELBD merchandise collected!':'Goodie Bag collected!'}</h1>
+    <h1 className="font-nel text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">{reward==='grab-only'?'S$10 Grab voucher queued!':reward==='merch'?'NELBD merchandise collected!':'Goodie Bag collected!'}</h1>
    </div>
-   <p className="font-dm text-base font-semibold text-nel-violet">Handover recorded. Returning to the start screen automatically.</p>
+   <p className="font-dm text-base font-semibold text-nel-violet">Redemption recorded. Returning to the start screen automatically.</p>
   </section>
  </div>;
 }
