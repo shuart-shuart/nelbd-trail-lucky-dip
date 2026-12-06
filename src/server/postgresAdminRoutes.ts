@@ -330,25 +330,25 @@ postgresAdminRouter.post('/outlook-centre/:drawId/recover-email',async(req,res)=
  const id=req.params.drawId;
  const ticket=typeof req.body?.ticketNumber==='string'?req.body.ticketNumber.trim():'';
  const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
- const rawPhone=typeof req.body?.mobileNumber==='string'?req.body.mobileNumber.replace(/[\\s()-]/g,''):'';
- const phone=rawPhone.startsWith('+65')?rawPhone:rawPhone.startsWith('65')&&rawPhone.length===10?'+'+rawPhone:'+65'+rawPhone;
+ const declaredAmount=req.body?.voucherAmount;
  if(!/^[a-f0-9-]{36}$/i.test(id)||!/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket)||
-    !/^\\+65[89][0-9]{7}$/.test(phone)||email.length>254||
+    ![5,10,50].includes(declaredAmount)||email.length>254||
     !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||req.body?.confirmed!==true)
-  return res.status(400).json({error:'Provide the original ticket, verified participant phone, valid email and confirmation'});
+  return res.status(400).json({error:'Provide the original ticket, declared voucher amount, valid email and confirmation'});
  try{
   const result=await withTransaction(async client=>{
    const {rows:[claim]}=await client.query(`SELECT c.draw_id,d.ticket_number,d.prize_id,c.status
      FROM grab_voucher_claim_sessions c
      JOIN draws d ON d.id=c.draw_id
-     JOIN participants p ON p.id=d.participant_id
-     WHERE c.draw_id=$1 AND d.ticket_number=$2 AND p.mobile_number=$3
+     WHERE c.draw_id=$1 AND d.ticket_number=$2
+       AND d.participant_id IS NOT NULL
        AND d.prize_id IN ('grab-voucher','grab-voucher-5','grab-voucher-10','grab-voucher-50')
        AND c.status='awaiting_email'
        AND c.recipient_email IS NULL
-     FOR UPDATE OF c`,[id,ticket,phone]);
+     FOR UPDATE OF c`,[id,ticket]);
    if(!claim)throw Error('CLAIM_NOT_ELIGIBLE');
    const expected=claim.prize_id==='grab-voucher-50'?10:claim.prize_id==='grab-voucher-10'?2:1;
+   if(expected*5!==declaredAmount)throw Error('AMOUNT_MISMATCH');
    const {rows:codes}=await client.query(`SELECT starts_at,expires_at FROM grab_voucher_codes
      WHERE assigned_draw_id=$1 AND denomination_cents=500`,[id]);
    if(codes.length!==expected)throw Error('BUNDLE_INCOMPLETE');
@@ -367,7 +367,8 @@ postgresAdminRouter.post('/outlook-centre/:drawId/recover-email',async(req,res)=
   return res.json(result);
  }catch(e){
   const reason=e instanceof Error?e.message:'';
-  if(reason==='CLAIM_NOT_ELIGIBLE')return res.status(409).json({error:'Ticket or phone does not match an awaiting-email prize, or this claim was already completed'});
+  if(reason==='CLAIM_NOT_ELIGIBLE')return res.status(409).json({error:'Ticket does not match an awaiting-email prize, or this claim was already completed'});
+  if(reason==='AMOUNT_MISMATCH')return res.status(409).json({error:'Declared voucher amount does not match the original Lucky Dip award'});
   if(reason==='BUNDLE_INCOMPLETE'||reason==='BUNDLE_INACTIVE')
    return res.status(409).json({error:'Existing voucher bundle is incomplete, not active or expired. No changes saved; ask a supervisor to reconcile the assigned codes'});
   console.error('Grab awaiting email recovery failed',reason==='23505'?'ALREADY_RECOVERED':'DATABASE_ERROR');
