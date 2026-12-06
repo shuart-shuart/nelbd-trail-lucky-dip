@@ -1,8 +1,9 @@
 import React,{useEffect,useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {MerchConsolationSelection} from './MerchConsolationSelection';
+export type StampRewardCompletion='physical'|'merch'|'grab-only';
 type Scenario='17_fresh'|'17_returning';
-export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenario;mobile:string;site:'PDD'|'PS';onDone?:()=>void}){
+export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenario;mobile:string;site:'PDD'|'PS';onDone?:(reward:StampRewardCompletion)=>void}){
  const navigate=useNavigate();
  const [rewardName,setRewardName]=useState('17-stamp reward');
  const [pinRequired,setPinRequired]=useState(true);
@@ -22,7 +23,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
     body:JSON.stringify({scenario,mobileNumber:mobile,site,...(pinRequired?{staffPin:pin}:{handoverConfirmed:true})})});
    const data=await res.json();
    if(!res.ok||!data.recorded)throw new Error(data.error||'Unable to record redemption');
-   setDone(true);setPin('');onDone?.();
+   setDone(true);setPin('');onDone?.('physical');
   }catch(e){setError(e instanceof Error?e.message:'Please ask staff for assistance');}
   finally{setBusy(false);}
  };
@@ -32,7 +33,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
   if(!handedToStaff)return <section className="w-full flex-1 flex flex-col justify-center my-auto rounded-3xl bg-nel-pink text-nel-violet p-6 sm:p-10 gap-6 text-center" aria-label="17-stamp consolation">
    <p className="font-dm text-sm font-bold uppercase tracking-wider">17-stamp reward</p>
    <h1 className="font-nel text-3xl sm:text-4xl font-semibold leading-tight">Goodie Bags — Fully Redeemed</h1>
-   <p className="font-dm text-xl sm:text-2xl font-semibold leading-snug">To thank you for your support, we will share 3 NELBD merch with you!</p>
+   <p className="font-dm text-xl sm:text-2xl font-semibold leading-snug">Your reward includes up to 3 NELBD merchandise items, subject to availability.</p>
    <p className="font-dm text-base">You will also receive a S$10 Grab voucher by email. Enter the recipient email address below.</p>
    <label htmlFor="consolation-grab-email" className="w-full text-left font-dm font-bold text-sm">
     Email for your S$10 Grab voucher
@@ -49,7 +50,7 @@ export function EzlinkCompletion({scenario,mobile,site,onDone}:{scenario:Scenari
    </button>
   </section>;
   return <MerchConsolationSelection scenario={scenario} mobile={mobile} site={site}
-    email={consolationEmail.trim().toLowerCase()} onDone={onDone} onBack={()=>setHandedToStaff(false)}/>;
+    email={consolationEmail.trim().toLowerCase()} onDone={grabOnly=>onDone?.(grabOnly?'grab-only':'merch')} onBack={()=>setHandedToStaff(false)}/>;
  }
  // The parent replaces its whole page with the unified Goodie Bag success screen.
  if(done&&onDone)return null;
