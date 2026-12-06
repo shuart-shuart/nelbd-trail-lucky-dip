@@ -307,6 +307,21 @@ postgresAdminRouter.get('/outlook-centre',async (_req,res)=>{
     res.json(rows);
   }catch {res.status(503).json({error:'Outlook draft queue unavailable; check database migration'});}
 });
+/** Separate list: awaiting-email claims may fall outside the recent 200 queue rows. */
+postgresAdminRouter.get('/outlook-centre/awaiting-email',async(_req,res)=>{
+ if(res.locals.admin.role!=='super_admin')return res.status(403).json({error:'Super-admin required'});
+ try{
+  const {rows}=await getPool().query(`SELECT c.draw_id AS "drawId",
+    d.ticket_number AS "ticketNumber",d.site,c.created_at AS "createdAt"
+    FROM grab_voucher_claim_sessions c
+    JOIN draws d ON d.id=c.draw_id
+    WHERE c.status='awaiting_email' AND c.recipient_email IS NULL
+      AND d.participant_id IS NOT NULL
+    ORDER BY c.created_at DESC LIMIT 1000`);
+  return res.json(rows);
+ }catch{return res.status(503).json({error:'Cannot load pending recipient recovery list'});}
+});
+
 /** Recover an unsent Grab award against its original ticket and phone.
  *  No draw, code or stock is created; this is a one-time audited email update.
  */
