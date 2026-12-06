@@ -12,7 +12,7 @@ async function request<T>(path:string,options?:RequestInit):Promise<T>{
 export function GrabAwaitingEmailRecovery({onRecovered}:{onRecovered?:()=>void}){
  const [rows,setRows]=useState<Pending[]>([]);
  const [selected,setSelected]=useState<Pending|null>(null);
- const [voucherAmount,setVoucherAmount]=useState<5|10|50>(5);
+ const [voucherAmount,setVoucherAmount]=useState('');
  const [email,setEmail]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -24,7 +24,7 @@ export function GrabAwaitingEmailRecovery({onRecovered}:{onRecovered?:()=>void})
  useEffect(()=>{void refresh();},[]);
  const recover=async(e:React.FormEvent)=>{
   e.preventDefault();
-  if(!selected||busy||![5,10,50].includes(voucherAmount)||
+  if(!selected||busy||!['5','10','50'].includes(voucherAmount)||
    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return;
   if(!window.confirm('Confirm original ticket '+selected.ticketNumber+
    ', voucher value SGD '+voucherAmount+' and email '+email.trim().toLowerCase()+
@@ -33,12 +33,12 @@ export function GrabAwaitingEmailRecovery({onRecovered}:{onRecovered?:()=>void})
   try{
    await request('/'+encodeURIComponent(selected.drawId)+'/recover-email',{
     method:'POST',body:JSON.stringify({
-     ticketNumber:selected.ticketNumber,voucherAmount,
+     ticketNumber:selected.ticketNumber,voucherAmount:Number(voucherAmount),
      email:email.trim(),confirmed:true
     })
    });
    setNotice('Existing voucher for '+selected.ticketNumber+' queued. No new award issued.');
-   setSelected(null);setVoucherAmount(5);setEmail('');
+   setSelected(null);setVoucherAmount('');setEmail('');
    await refresh();onRecovered?.();
   }catch(err){setError(err instanceof Error?err.message:'Recovery failed');}
   finally{setBusy(false);}
@@ -55,15 +55,16 @@ export function GrabAwaitingEmailRecovery({onRecovered}:{onRecovered?:()=>void})
     <div className="text-sm"><strong>{row.ticketNumber}</strong><span className="ml-2 text-xs">{row.site}</span>
      <span className="block text-xs text-[#645574]">{new Date(row.createdAt).toLocaleString('en-SG',{timeZone:'Asia/Singapore'})}</span>
     </div>
-    <button type="button" disabled={busy} onClick={()=>{setSelected(row);setVoucherAmount(5);setEmail('');setError('');}}
+    <button type="button" disabled={busy} onClick={()=>{setSelected(row);setVoucherAmount('');setEmail('');setError('');}}
      className="rounded-lg border border-[#270342] px-3 py-2 text-sm font-semibold disabled:opacity-40">Recover email</button>
    </div>)}
   </div>
   {selected&&<form onSubmit={e=>void recover(e)} className="mt-4 space-y-3 rounded-lg border border-[#270342] p-3">
    <p className="font-bold text-sm">Verify original award · {selected.ticketNumber}</p>
    <label className="block text-sm font-semibold">Declared original Grab voucher value
-    <select value={voucherAmount} onChange={e=>setVoucherAmount(Number(e.target.value) as 5|10|50)}
+    <select value={voucherAmount} required onChange={e=>setVoucherAmount(e.target.value)}
      className="mt-1 block w-full rounded-lg border p-3">
+     <option value="" disabled>Select the original value</option>
      <option value={5}>SGD 5</option>
      <option value={10}>SGD 10</option>
      <option value={50}>SGD 50</option>
