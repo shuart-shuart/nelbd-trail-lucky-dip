@@ -307,6 +307,59 @@ postgresAdminRouter.get('/outlook-centre',async (_req,res)=>{
     res.json(rows);
   }catch {res.status(503).json({error:'Outlook draft queue unavailable; check database migration'});}
 });
+/** Recover an unsent Grab award against its original ticket and phone.
+ *  No draw, code or stock is created; this is a one-time audited email update.
+ */
+postgresAdminRouter.post('/outlook-centre/:drawId/recover-email',async(req,res)=>{
+ if(res.locals.admin.role!=='super_admin')return res.status(403).json({error:'Super-admin required'});
+ const id=req.params.drawId;
+ const ticket=typeof req.body?.ticketNumber==='string'?req.body.ticketNumber.trim():'';
+ const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
+ const rawPhone=typeof req.body?.mobileNumber==='string'?req.body.mobileNumber.replace(/[\\s()-]/g,''):'';
+ const phone=rawPhone.startsWith('+65')?rawPhone:rawPhone.startsWith('65')&&rawPhone.length===10?'+'+rawPhone:'+65'+rawPhone;
+ if(!/^[a-f0-9-]{36}$/i.test(id)||!/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket)||
+    !/^\\+65[89][0-9]{7}$/.test(phone)||email.length>254||
+    !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||req.body?.confirmed!==true)
+  return res.status(400).json({error:'Provide the original ticket, verified participant phone, valid email and confirmation'});
+ try{
+  const result=await withTransaction(async client=>{
+   const {rows:[claim]}=await client.query(`SELECT c.draw_id,d.ticket_number,d.prize_id,c.status
+     FROM grab_voucher_claim_sessions c
+     JOIN draws d ON d.id=c.draw_id
+     JOIN participants p ON p.id=d.participant_id
+     WHERE c.draw_id=$1 AND d.ticket_number=$2 AND p.mobile_number=$3
+       AND d.prize_id IN ('grab-voucher','grab-voucher-5','grab-voucher-10','grab-voucher-50')
+       AND c.status='awaiting_email'
+       AND c.recipient_email IS NULL
+     FOR UPDATE OF c`,[id,ticket,phone]);
+   if(!claim)throw Error('CLAIM_NOT_ELIGIBLE');
+   const expected=claim.prize_id==='grab-voucher-50'?10:claim.prize_id==='grab-voucher-10'?2:1;
+   const {rows:codes}=await client.query(`SELECT starts_at,expires_at FROM grab_voucher_codes
+     WHERE assigned_draw_id=$1 AND denomination_cents=500`,[id]);
+   if(codes.length!==expected)throw Error('BUNDLE_INCOMPLETE');
+   if(codes.some(code=>new Date(code.starts_at).getTime()>Date.now()||
+        new Date(code.expires_at).getTime()<=Date.now()))
+    throw Error('BUNDLE_INACTIVE');
+   const updated=await client.query(`UPDATE grab_voucher_claim_sessions
+     SET recipient_email=$2,status='queued',updated_at=now()
+     WHERE draw_id=$1 AND status='awaiting_email' AND recipient_email IS NULL
+     RETURNING draw_id`,[id,email]);
+   if(updated.rowCount!==1)throw Error('CLAIM_NOT_ELIGIBLE');
+   await client.query(`INSERT INTO grab_awaiting_email_recovery_audit(draw_id,recovered_email,recovered_by)
+     VALUES($1,$2,$3)`,[id,email,res.locals.admin.email||'super_admin']);
+   return {recovered:true,ticketNumber:ticket,delivery:'queued'};
+  });
+  return res.json(result);
+ }catch(e){
+  const reason=e instanceof Error?e.message:'';
+  if(reason==='CLAIM_NOT_ELIGIBLE')return res.status(409).json({error:'Ticket or phone does not match an awaiting-email prize, or this claim was already completed'});
+  if(reason==='BUNDLE_INCOMPLETE'||reason==='BUNDLE_INACTIVE')
+   return res.status(409).json({error:'Existing voucher bundle is incomplete, not active or expired. No changes saved; ask a supervisor to reconcile the assigned codes'});
+  console.error('Grab awaiting email recovery failed',reason==='23505'?'ALREADY_RECOVERED':'DATABASE_ERROR');
+  return res.status(503).json({error:'Recovery unavailable. Check the existing claim status before retrying'});
+ }
+});
+
 postgresAdminRouter.get('/outlook-centre/:drawId/draft',async (req,res)=>{
   if(res.locals.admin.role!=='super_admin')return res.status(403).json({error:'Super admin required'});
   if(!/^[0-9a-f-]{36}$/i.test(req.params.drawId))return res.status(400).json({error:'Invalid draw'});
