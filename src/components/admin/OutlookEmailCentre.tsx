@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {GrabCsvImporter} from './GrabCsvImporter';
+import {GrabAwaitingEmailRecovery} from './GrabAwaitingEmailRecovery';
 import {getGrabVoucherSummary,getGrabDeliveryDiagnostics,type GrabVoucherSummary,type GrabDeliveryDiagnostics} from '../../api/postgresAdminClient';
 type QueueRow={drawId:string;ticketNumber:string;site:string;staffInput:boolean;staffCollectionSite:string|null;recipientEmail:string|null;prizeId:string;awardCents:number|null;codeCount:number|null;status:string;createdAt:string;deliveryStartedAt:string|null;handoffState:string|null};
 type Draft={to:string;subject:string;body:string;status:string;ticketNumber:string};
@@ -155,6 +156,7 @@ export function OutlookEmailCentre(){
     <p className="text-xs">The flow must be ON. The worker may send immediately after you confirm; use one button at a time and check Run history. Repeated attempts are blocked.</p>
   </div>
   {retryNotice&&<p role="status" className="mb-3 text-sm rounded-lg bg-[#F6F0FB] p-3">{retryNotice}</p>}
+  <GrabAwaitingEmailRecovery onRecovered={()=>void refresh()}/>
   <GrabCsvImporter onImported={()=>void refresh()}/>
   <div className="overflow-x-auto">
    <table className="w-full text-sm text-left"><thead><tr><th className="p-2">Ticket</th><th className="p-2">Hub</th><th className="p-2">Awarded</th><th className="p-2">Codes</th><th className="p-2">Recipient</th><th className="p-2">Status</th><th className="p-2">Action</th></tr></thead>
@@ -164,6 +166,8 @@ export function OutlookEmailCentre(){
     <td className="p-2 tabular-nums">{row.codeCount == null ? '—' : row.codeCount+' × S$5'}</td>
     <td className="p-2">{row.recipientEmail||'Awaiting winner'}</td><td className="p-2">
       <span className="font-semibold">{row.status}</span>
+      {row.status==='failed'&&row.handoffState?.startsWith('BUNDLE_')&&
+       <span className="block text-xs text-red-700">Reserved bundle issue: {row.handoffState.replaceAll('_',' ')}. Staff reconciliation required; not automatically retried.</span>}
       {row.status==='processing'&&<span className="block text-xs text-[#645574]">
         {row.handoffState?.includes('TRIGGER_ACCEPTED_AWAITING_CALLBACK')
           ? 'Microsoft accepted HTTP trigger; awaiting Step 3 callback'

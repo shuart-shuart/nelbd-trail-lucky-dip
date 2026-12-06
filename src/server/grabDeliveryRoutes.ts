@@ -76,6 +76,11 @@ export async function dispatchNextGrabVoucher(): Promise<void> {
          FROM grab_voucher_claim_sessions c
          JOIN draws d ON d.id=c.draw_id
          WHERE c.status='queued' AND c.recipient_email IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM grab_voucher_codes future
+             WHERE future.assigned_draw_id=c.draw_id AND future.starts_at>now()
+               AND future.expires_at>now()
+           )
          ORDER BY c.created_at LIMIT 1 FOR UPDATE OF c SKIP LOCKED`
       );
       if (!r.rows.length) return null;
@@ -84,17 +89,38 @@ export async function dispatchNextGrabVoucher(): Promise<void> {
       const codes=await client.query(`SELECT code_ciphertext,url_ciphertext,starts_at,expires_at
         FROM grab_voucher_codes WHERE assigned_draw_id=$1 AND denomination_cents=500
         ORDER BY id`,[item.draw_id]);
-      if(codes.rows.length!==expected)throw Error('GRAB_BUNDLE_INCOMPLETE');
-      if(codes.rows.some(v=>new Date(v.expires_at).getTime()<=Date.now() ||
-        (new Date(v.starts_at).getTime()>Date.now() && !(
-          process.env.NELBD_GRAB_EARLY_TEST_20==='YES' &&
-          Date.now()<Date.parse('2026-11-13T16:00:00Z') &&
-          new Date(v.starts_at).getTime()===Date.parse('2026-11-13T16:00:00Z')))))
-        throw Error('GRAB_BUNDLE_NOT_ACTIVE');
-      const html=renderGrabBundleEmail(codes.rows.map(v=>({
-        code:decryptGrabCredential(v.code_ciphertext),
-        url:decryptGrabCredential(v.url_ciphertext)
-      })));
+      // Permanently invalid reserved bundles must not block every later
+      // queued claim. Quarantine this existing award for staff reconciliation;
+      // never reissue codes, change inventory or attempt an email here.
+      const quarantine=async(reason:string)=>{
+        await client.query(`UPDATE grab_voucher_claim_sessions
+          SET status='failed',delivery_error_code=$2,updated_at=now()
+          WHERE draw_id=$1 AND status='queued'`,[item.draw_id,reason]);
+        console.error('Grab voucher held for reconciliation',reason);
+      };
+      if(codes.rows.length!==expected){
+        await quarantine('BUNDLE_INCOMPLETE');
+        return null;
+      }
+      if(codes.rows.some(v=>new Date(v.expires_at).getTime()<=Date.now())){
+        await quarantine('BUNDLE_EXPIRED');
+        return null;
+      }
+      // A future-dated award is not corrupt. Leave it queued and skip it
+      // until its codes become active, rather than marking it failed.
+      if(codes.rows.some(v=>new Date(v.starts_at).getTime()>Date.now())){
+        return null;
+      }
+      let html:string;
+      try{
+        html=renderGrabBundleEmail(codes.rows.map(v=>({
+          code:decryptGrabCredential(v.code_ciphertext),
+          url:decryptGrabCredential(v.url_ciphertext)
+        })));
+      }catch{
+        await quarantine('BUNDLE_DECRYPT_ERROR');
+        return null;
+      }
       const deliveryId = randomUUID();
       await client.query(
         "UPDATE grab_voucher_claim_sessions SET status='processing',delivery_attempt_id=$2,delivery_started_at=now(),updated_at=now() WHERE draw_id=$1 AND status='queued'",
