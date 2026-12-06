@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from 'react';
 type Merch={id:string;name:string;site:'PDD'|'PS';remaining:number};
-type Entry={id:string;mobileNumber:string;site:string;nickname:string;firstItem:string;secondItem:string|null;thirdItem:string|null;grabRecipientEmail:string|null;grabAwardDrawId:string|null;handedOverAt:string};
+type Entry={id:string;mobileNumber:string;site:string;nickname:string;firstItem:string|null;secondItem:string|null;thirdItem:string|null;grabRecipientEmail:string|null;grabAwardDrawId:string|null;handedOverAt:string};
 async function api<T>(path:string,body?:unknown):Promise<T>{
  const r=await fetch('/api/admin/goodie-bag-consolation'+path,{method:body===undefined?'GET':'POST',
   credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
@@ -58,7 +58,7 @@ export function GoodieBagConsolationPanel(){
   {success&&<p role="status" className="text-sm text-green-800">{success}</p>}
   <details className="border-t pt-2"><summary className="cursor-pointer text-sm font-bold">Recent consolation records ({history.length})</summary>
    <div className="max-h-52 overflow-auto"><table className="w-full text-xs text-left"><thead><tr><th>Time</th><th>Hub</th><th>Phone</th><th>Item 1</th><th>Item 2</th><th>Item 3</th><th>Grab email</th></tr></thead>
-    <tbody>{history.map(x=><tr key={x.id} className="border-t"><td>{new Date(x.handedOverAt).toLocaleString('en-SG',{timeZone:'Asia/Singapore'})}</td><td>{x.site}</td><td>{x.mobileNumber}</td><td>{x.firstItem}</td><td>{x.secondItem||'—'}</td><td>{x.thirdItem||'—'}</td><td>{x.grabRecipientEmail||'—'}</td></tr>)}</tbody>
+    <tbody>{history.map(x=><tr key={x.id} className="border-t"><td>{new Date(x.handedOverAt).toLocaleString('en-SG',{timeZone:'Asia/Singapore'})}</td><td>{x.site}</td><td>{x.mobileNumber}</td><td>{x.firstItem||'—'}</td><td>{x.secondItem||'—'}</td><td>{x.thirdItem||'—'}</td><td>{x.grabRecipientEmail||'—'}</td></tr>)}</tbody>
    </table></div>
   </details>
  </details>;
