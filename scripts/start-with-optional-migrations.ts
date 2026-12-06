@@ -66,6 +66,10 @@ async function main() {
     console.log('Explicit three-merch Grab $10 consolation migration requested.');
     await run(['scripts/apply-consolation-grab10-migration.ts']);
   }
+  if (process.env.APPLY_NELBD_GRAB_AWAITING_RECOVERY_MIGRATION === 'YES') {
+    console.log('Explicit Grab awaiting-email recovery audit migration requested.');
+    await run(['scripts/apply-grab-awaiting-recovery-migration.ts']);
+  }
   if (process.env.CONFIRM_NELBD_ADMIN_BOOTSTRAP === 'YES') {
     console.log('One-time PostgreSQL administrator bootstrap requested.');
     await run(['scripts/bootstrap-postgres-admin.ts']);
