@@ -147,7 +147,7 @@ kioskQuestRewardsRouter.post('/redeem',async(req,res)=>{
  }
 });
 
-/** Staff-confirmed handover of one or two loose NELBD merchandise items.
+/** Staff-confirmed S$10 Grab redemption with up to three optional merchandise items.
  * Atomic with inventory and redemption checks; no Goodie Bag units are touched.
  */
 kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
@@ -159,7 +159,7 @@ kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
  const {scenario,site,items,handoverConfirmed}=req.body||{};
  const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
  if(!mobile||!['17_fresh','17_returning'].includes(scenario)||!['PDD','PS'].includes(site)||
-    !Array.isArray(items)||items.length<1||items.length>3||
+    !Array.isArray(items)||items.length>3||
     items.some((id:unknown)=>typeof id!=='string'||!allowedConsolationMerch.includes(id))||
     new Set(items).size!==items.length||handoverConfirmed!==true||
     !email||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -203,7 +203,7 @@ kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
      ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED`);
    if(codes.rows.length!==2)throw Error('NO_GRAB_CODES');
 
-   // Deduct the actual 1–3 merchandise SKUs, never the Goodie Bag stock.
+   // Deduct only the selected merchandise SKUs.
    for(const id of [...items].sort()){
     const updated=await client.query(`UPDATE site_inventory SET remaining_quantity=remaining_quantity-1,
      claimed_quantity=claimed_quantity+1,updated_at=now()
@@ -248,8 +248,9 @@ kioskQuestRewardsRouter.post('/redeem-consolation',async(req,res)=>{
      (site,mobile_number,nickname,draw_id,scenario,merch_first,merch_second,merch_third,
       recorded_by,note,grab_recipient_email,grab_award_draw_id)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,'kiosk_staff_confirmation',$9,$10,$11)`,
-     [site,mobile,person.nickname,person.draw_id,scenario,items[0],items[1]??null,items[2]??null,
-      'Goodie Bags fully redeemed; '+items.length+' loose NELBD merchandise and S$10 Grab voucher awarded',email,voucherDrawId]);
+     [site,mobile,person.nickname,person.draw_id,scenario,items[0]??null,items[1]??null,items[2]??null,
+      items.length===0?'Goodie Bags fully redeemed; S$10 Grab voucher only':
+       'Goodie Bags fully redeemed; '+items.length+' loose NELBD merchandise and S$10 Grab voucher awarded',email,voucherDrawId]);
    return {recorded:true,itemCount:items.length,grabVoucher:'queued'};
   });
   return res.json(result);

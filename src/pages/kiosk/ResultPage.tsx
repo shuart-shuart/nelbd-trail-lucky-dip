@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import nelbdLogo from '../../assets/img/nelbd-logo.png';
 import { useKiosk } from '../../context/KioskContext';
-import { EzlinkCompletion } from '../../components/kiosk/EzlinkCompletion';
+import { EzlinkCompletion, type StampRewardCompletion } from '../../components/kiosk/EzlinkCompletion';
 import { GoodieBagSuccess } from '../../components/kiosk/GoodieBagSuccess';
 import { db } from '../../firebase/config';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
@@ -12,7 +12,7 @@ export const ResultPage: React.FC = () => {
   const navigate = useNavigate();
   const { session, resetSession } = useKiosk();
   const [countdown, setCountdown] = useState(180);
-  const [goodieBagCompleted,setGoodieBagCompleted]=useState(false);
+  const [goodieBagCompleted,setGoodieBagCompleted]=useState<StampRewardCompletion|null>(null);
   const [grabEmail,setGrabEmail]=useState('');
   const [grabMessage,setGrabMessage]=useState('');
   const [isEmailRecorded,setIsEmailRecorded]=useState(false);
@@ -155,13 +155,13 @@ export const ResultPage: React.FC = () => {
     }
   };
 
-  if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess consolation/>;
+  if(session.scenario==='17_fresh'&&goodieBagCompleted)return <GoodieBagSuccess reward={goodieBagCompleted}/>;
   // The visitor sees the Lucky Dip result until Next or the 180-second
   // timeout. Only then show the standalone staff consolation/handover screen.
   if(isFirstTime&&showStaffStep){
     return <div className="w-full min-h-0 flex-1 flex flex-col justify-center">
       <EzlinkCompletion scenario="17_fresh" mobile={session.mobileNumber}
-       site={session.site} onDone={()=>setGoodieBagCompleted(true)}/>
+       site={session.site} onDone={setGoodieBagCompleted}/>
     </div>;
   }
 

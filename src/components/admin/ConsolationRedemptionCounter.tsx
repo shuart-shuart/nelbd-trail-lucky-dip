@@ -36,7 +36,7 @@ export function ConsolationRedemptionCounter(){
  ];
  return <section className="mb-5 rounded-2xl border border-[#DDD2E8] bg-white p-4 sm:p-6 text-[#270342]" aria-label="Post-Goodie Bag 17-stamp redemption totals">
   <h2 className="text-xl font-bold">Post-Goodie Bag · 17-stamp redemptions</h2>
-  <p className="mt-1 text-sm">All-time confirmed loose merchandise consolation handovers, excluding original Goodie Bag redemptions.</p>
+  <p className="mt-1 text-sm">All-time confirmed consolation redemptions, including S$10 Grab-only redemptions.</p>
   <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
    {counts.map(item=><div key={item.label} className="rounded-xl border border-[#DDD2E8] bg-[#F6F0FB] p-3">
     <p className="text-2xl font-bold tabular-nums">{item.value??'—'}</p>

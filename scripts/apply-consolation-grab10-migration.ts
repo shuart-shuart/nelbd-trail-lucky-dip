@@ -6,6 +6,7 @@ async function main(){
  const pool=getPool();
  try{
   await pool.query(readFileSync(resolve(process.cwd(),'migrations/027_kiosk_three_merch_grab10_email.sql'),'utf8'));
+  await pool.query(readFileSync(resolve(process.cwd(),'migrations/029_kiosk_grab_only_consolation.sql'),'utf8'));
   console.log('NELBD_THREE_MERCH_GRAB10_SCHEMA_READY');
  }finally{await pool.end();}
 }
