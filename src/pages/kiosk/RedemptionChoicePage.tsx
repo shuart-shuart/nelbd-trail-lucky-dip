@@ -30,7 +30,7 @@ export const RedemptionChoicePage:React.FC=()=>{
   <div role="radiogroup" aria-label="Redemption type" className="space-y-2">
    {choices.map(item=><button type="button" role="radio" aria-checked={choice===item.id} key={item.id}
     onClick={()=>setChoice(item.id)} className={'w-full rounded-xl p-4 border-2 text-left font-dm '+(choice===item.id?'border-nel-violet bg-white':'border-nel-violet/30 bg-nel-pink')}>
-    <strong className="block text-lg">{item.title}</strong><span className="text-sm">{fullyRedeemed&&item.id!=='8_only'?'Goodie Bags — FULLY REDEEMED · Choose up to 3 loose NELBD merchandise items + S$10 Grab voucher':item.description.replace('17-stamp reward',rewardName)}</span>
+    <strong className="block text-lg">{item.title}</strong><span className="text-sm">{fullyRedeemed&&item.id!=='8_only'?'Goodie Bags — FULLY REDEEMED · S$10 Grab voucher + up to 3 loose NELBD merchandise items if available':item.description.replace('17-stamp reward',rewardName)}</span>
    </button>)}
   </div>
   {choice!=='8_only'&&available===false&&<p role="status" className="text-sm font-semibold">Loose NELBD merchandise redemption is unavailable at this hub. Please ask booth staff. Please ask booth staff.</p>}
