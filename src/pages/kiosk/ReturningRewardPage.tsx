@@ -1,12 +1,12 @@
 import React,{useState} from 'react';
 import {useNavigate} from 'react-router-dom';
 import {useKiosk} from '../../context/KioskContext';
-import {EzlinkCompletion} from '../../components/kiosk/EzlinkCompletion';
+import {EzlinkCompletion,type StampRewardCompletion} from '../../components/kiosk/EzlinkCompletion';
 import {GoodieBagSuccess} from '../../components/kiosk/GoodieBagSuccess';
 export const ReturningRewardPage:React.FC=()=>{
  const navigate=useNavigate(),{session,resetSession}=useKiosk();
  const [phone,setPhone]=useState(''),[eligible,setEligible]=useState(false),[busy,setBusy]=useState(false),
-  [error,setError]=useState(''),[completed,setCompleted]=useState(false);
+  [error,setError]=useState(''),[completed,setCompleted]=useState<StampRewardCompletion|null>(null);
  const lookup=async()=>{
   if(!/^[89]\d{7}$/.test(phone)||busy)return;
   setBusy(true);setEligible(false);setError('');
@@ -24,7 +24,7 @@ export const ReturningRewardPage:React.FC=()=>{
    setEligible(true);
   }catch(e){setError(e instanceof Error?e.message:'Unable to verify phone');}finally{setBusy(false);}
  };
- if(completed)return <GoodieBagSuccess consolation/>;
+ if(completed)return <GoodieBagSuccess reward={completed}/>;
  return <div className="w-full my-auto space-y-3">
   {!eligible&&<section className="bg-nel-pink text-nel-violet p-5 sm:p-6 rounded-3xl space-y-4">
    <h1 className="font-nel text-2xl sm:text-3xl font-semibold">17 Stamps · Returning</h1>
@@ -42,7 +42,7 @@ export const ReturningRewardPage:React.FC=()=>{
     {busy?'CHECKING…':'VERIFY NUMBER'}</button>
    {error&&<p role="alert" className="text-sm font-semibold">{error}</p>}
   </section>}
-  {eligible&&<EzlinkCompletion scenario="17_returning" mobile={'+65'+phone} site={session.site} onDone={()=>setCompleted(true)}/>}
+  {eligible&&<EzlinkCompletion scenario="17_returning" mobile={'+65'+phone} site={session.site} onDone={setCompleted}/>}
   {!eligible&&<button onClick={()=>{resetSession();navigate('/');}} className="w-full text-sm underline py-2">Back</button>}
   <p className="sr-only">Hub {session.site}</p>
  </div>;
