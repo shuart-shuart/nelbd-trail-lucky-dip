@@ -113,7 +113,7 @@ export const DetailsPage: React.FC = () => {
           Your details
         </h1>
         <p className="mt-1 mb-3 text-sm font-dm text-nel-violet">
-          One Lucky Dip per mobile number. {session.scenario==='17_fresh'?'Staff will offer up to 2 loose NELBD merchandise items for the 17-stamp reward.':''}
+          One Lucky Dip per mobile number. {session.scenario==='17_fresh'?'For the 17-stamp reward, staff will confirm the available items and voucher at the booth.':''}
         </p>
         <form onSubmit={handleSubmit} noValidate className="w-full space-y-3 sm:space-y-4">
           {/* Name Field */}
