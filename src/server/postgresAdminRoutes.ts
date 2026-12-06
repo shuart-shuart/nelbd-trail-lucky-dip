@@ -322,7 +322,7 @@ postgresAdminRouter.get('/outlook-centre/awaiting-email',async(_req,res)=>{
  }catch{return res.status(503).json({error:'Cannot load pending recipient recovery list'});}
 });
 
-/** Recover an unsent Grab award against its original ticket and phone.
+/** Recover an unsent Grab award against its original ticket and declared value.
  *  No draw, code or stock is created; this is a one-time audited email update.
  */
 postgresAdminRouter.post('/outlook-centre/:drawId/recover-email',async(req,res)=>{
@@ -331,10 +331,15 @@ postgresAdminRouter.post('/outlook-centre/:drawId/recover-email',async(req,res)=
  const ticket=typeof req.body?.ticketNumber==='string'?req.body.ticketNumber.trim():'';
  const email=typeof req.body?.email==='string'?req.body.email.trim().toLowerCase():'';
  const declaredAmount=req.body?.voucherAmount;
- if(!/^[a-f0-9-]{36}$/i.test(id)||!/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket)||
-    ![5,10,50].includes(declaredAmount)||email.length>254||
-    !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||req.body?.confirmed!==true)
-  return res.status(400).json({error:'Provide the original ticket, declared voucher amount, valid email and confirmation'});
+ if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||
+    !/^NELBD-(PDD|PS)-[0-9]{6}$/.test(ticket))
+  return res.status(400).json({error:'Select a valid original Lucky Dip ticket'});
+ if(![5,10,50].includes(declaredAmount))
+  return res.status(400).json({error:'Select the original Grab voucher value'});
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  return res.status(400).json({error:'Enter a valid recipient email address'});
+ if(req.body?.confirmed!==true)
+  return res.status(400).json({error:'Confirm the original award and recipient email before queueing'});
  try{
   const result=await withTransaction(async client=>{
    const {rows:[claim]}=await client.query(`SELECT c.draw_id,d.ticket_number,d.prize_id,c.status
