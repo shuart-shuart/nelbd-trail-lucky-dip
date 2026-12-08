@@ -7,20 +7,22 @@ goodieBagAdminRouter.use((_req,res,next)=>{
  if(process.env.NELBD_GOODIE_BAG_ENABLED!=='YES')return res.status(423).json({error:'Goodie Bag reward is not enabled'});
  next();
 });
-// All-time count of confirmed 17-stamp merchandise consolation handovers.
-// This deliberately counts the full ledger, not the last 100 history records.
-// Linked S$10 awards are allocated/queued, not necessarily delivered yet.
+// Count confirmed post-Goodie Bag redemptions across the full ledger.
 goodieBagAdminRouter.get('/consolation-summary',async(_req,res)=>{
  try{
-  const {rows:[summary]}=await getPool().query(`SELECT
+  const {rows:[summary,...daily]}=await getPool().query(`SELECT
+   TO_CHAR((handed_over_at AT TIME ZONE 'Asia/Singapore')::date,'YYYY-MM-DD') AS date,
    COUNT(*)::int AS total,
    COUNT(*) FILTER (WHERE site='PDD')::int AS pdd,
    COUNT(*) FILTER (WHERE site='PS')::int AS ps,
    COUNT(*) FILTER (WHERE scenario='17_fresh')::int AS "firstTime",
    COUNT(*) FILTER (WHERE scenario='17_returning')::int AS returning,
    COUNT(*) FILTER (WHERE grab_award_draw_id IS NOT NULL)::int AS "grab10Allocated"
-   FROM goodie_bag_merch_consolations`);
-  return res.json(summary);
+   FROM goodie_bag_merch_consolations
+   GROUP BY ROLLUP ((handed_over_at AT TIME ZONE 'Asia/Singapore')::date)
+   ORDER BY date DESC NULLS FIRST`);
+  const {date: _date,...totals}=summary;
+  return res.json({...totals,daily});
  }catch(e){
   console.error('Goodie Bag consolation summary unavailable',e instanceof Error?e.message:'Unknown error');
   return res.status(503).json({error:'Consolation totals temporarily unavailable'});
