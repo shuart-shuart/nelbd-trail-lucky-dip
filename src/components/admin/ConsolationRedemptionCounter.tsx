@@ -1,8 +1,11 @@
 import React,{useEffect,useState} from 'react';
 
-type Totals={
+type Counts={
  total:number;pdd:number;ps:number;firstTime:number;returning:number;grab10Allocated:number;
 };
+
+type DailyCounts=Counts&{date:string};
+type Totals=Counts&{daily?:DailyCounts[]};
 
 export function ConsolationRedemptionCounter(){
  const [totals,setTotals]=useState<Totals|null>(null);
@@ -46,7 +49,30 @@ export function ConsolationRedemptionCounter(){
   <p className="mt-3 text-xs text-[#756782]">
    {totals?`First-time: ${totals.firstTime} · Returning: ${totals.returning} · Updated ${lastUpdated?.toLocaleTimeString('en-SG',{timeZone:'Asia/Singapore'})||''}`:'Loading totals…'}
   </p>
+  <h3 className="mt-5 font-bold">Daily breakdown (Singapore time)</h3>
+  {totals?.daily?.length?(
+   <div className="mt-2 overflow-x-auto">
+    <table className="w-full text-sm tabular-nums" aria-label="Daily post-Goodie Bag redemptions">
+     <thead className="border-b border-[#DDD2E8]">
+      <tr className="text-right">
+       <th scope="col" className="px-2 py-2 text-left">Date</th>
+       {['PDD','PS','Total','First-time','Returning','S$10 Grab allocated'].map(label=>
+        <th key={label} scope="col" className="px-2 py-2">{label}</th>)}
+      </tr>
+     </thead>
+     <tbody>
+      {totals.daily.map(day=><tr key={day.date} className="border-b border-[#DDD2E8] text-right">
+       <th scope="row" className="whitespace-nowrap px-2 py-2 text-left font-medium">
+        <time dateTime={day.date}>{day.date}</time>
+       </th>
+       {[day.pdd,day.ps,day.total,day.firstTime,day.returning,day.grab10Allocated].map((count,index)=>
+        <td key={index} className="px-2 py-2">{count}</td>)}
+      </tr>)}
+     </tbody>
+    </table>
+   </div>
+  ):totals?.daily&&<p className="mt-2 text-sm">No post-Goodie Bag redemptions recorded yet.</p>}
   <p className="mt-1 text-xs text-[#756782]">Grab allocation means a S$10 award was recorded/queued; it does not confirm email delivery.</p>
-  {error&&<p role="alert" className="mt-2 text-sm text-red-700">{error}. {totals?'Showing last successful count.':''}</p>}
+  {error&&<p role="alert" className="mt-2 text-sm text-red-700">{error}. {totals?'Showing last successful counts.':''}</p>}
  </section>;
 }
